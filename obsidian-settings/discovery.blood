@@ -1,0 +1,223 @@
+namespace obsidian_settings
+
+pub struct ExtInfo {
+    pub uuid: str
+    pub name: str
+    pub description: str
+    pub path: str
+    pub schema_id: str
+    pub schema_dir: str
+    pub shell_versions: str
+    pub session_modes: str
+    pub system: bool
+    pub state: str
+}
+
+pub fn display_home_path(path: str) -> str needs { Host } {
+    let h = home_dir()
+    if path == h { return "~" }
+    let prefix = "${h}/"
+    if path.starts_with(prefix) { return "~/${path[prefix.len()..]}" }
+    path.clone()
+}
+
+fn json_str(v: std.json.Value, key: str) -> str {
+    if v.get_view(key) is .Some(field) {
+        if field.as_str() is .Some(s) { return s.clone() }
+    }
+    ""
+}
+
+fn json_array_join(v: std.json.Value, key: str) -> str {
+    if v.get_view(key) is .Some(field) {
+        let n = field.len()
+        let items: Vec<str> = []
+        for i in 0..n {
+            if field.at_view(i) is .Some(entry) {
+                if entry.as_str() is .Some(s) { items.push(s.clone()) }
+            }
+        }
+        return std.text.join(items, ",")
+    }
+    ""
+}
+
+fn list_contains(items: Vec<str>, needle: str) -> bool {
+    for item in items {
+        if item == needle { return true }
+    }
+    false
+}
+
+fn parse_ext_state(uuid: str) -> str needs { Host } {
+    let text = extensions_text()
+    for line in text.split("\n") {
+        if line.is_empty() { continue }
+        let parts = line.split("\t")
+        if parts.len() >= 2 && parts[0] == uuid {
+            return parts[1].clone()
+        }
+        if parts.len() >= 1 && parts[0] == uuid {
+            return "installed"
+        }
+    }
+    "not active in user session"
+}
+
+fn schema_from_metadata_schema(schema_dir: str, schema_id: str) -> str needs { Host } {
+    if schema_dir.is_empty() || schema_id.is_empty() { return "" }
+    if !schema_add_dir(schema_dir) { return "" }
+    if schema_present(schema_id) { return schema_id.clone() }
+    ""
+}
+
+fn schema_from_xml(schema_dir: str) -> str needs { Host } {
+    if schema_dir.is_empty() { return "" }
+    for name in fs_list(schema_dir) {
+        if !name.ends_with(".gschema.xml") { continue }
+        let text = fs_read(std.path.join(schema_dir, name))
+        for raw in text.split("\n") {
+            let line = raw.trim()
+            if line.starts_with("<schema id=\"") {
+                let rest = line[12..]
+                let out = ""
+                for c in rest.chars() {
+                    if c == 34u32 { break }
+                    // ASCII identifier characters only.
+                    if (c >= 97u32 && c <= 122u32) || (c >= 65u32 && c <= 90u32) || (c >= 48u32 && c <= 57u32) || c == 46u32 || c == 95u32 || c == 45u32 {
+                        out.push(char_text(c.to_u8()))
+                    }
+                }
+                if !out.is_empty() && schema_present(out) { return out }
+            }
+        }
+    }
+    ""
+}
+
+pub fn discover_extensions() -> Vec<ExtInfo> needs { Host } {
+    let out: Vec<ExtInfo> = []
+    for root in extension_roots() {
+        let system = root == "/usr/share/gnome-shell/extensions"
+        for dirname in fs_list(root) {
+            let dir = std.path.join(root, dirname)
+            if !fs_is_dir(dir) { continue }
+            let meta_path = std.path.join(dir, "metadata.json")
+            let meta_text = fs_read(meta_path)
+            if meta_text.is_empty() { continue }
+            let meta = std.json.Value.parse(meta_text) catch { _ => continue }
+            let uuid = json_str(meta, "uuid")
+            if uuid.is_empty() { continue }
+            let name = json_str(meta, "name")
+            let description = json_str(meta, "description")
+            let declared_schema = json_str(meta, "settings-schema")
+            let shell_versions = json_array_join(meta, "shell-version")
+            let session_modes = json_array_join(meta, "session-modes")
+            let schema_dir = std.path.join(dir, "schemas")
+            let schema_id = ""
+            if fs_is_dir(schema_dir) {
+                schema_id = schema_from_metadata_schema(schema_dir, declared_schema)
+                if schema_id.is_empty() { schema_id = schema_from_xml(schema_dir) }
+            }
+            let state = if system { "system extension (GDM session)".clone() } else { parse_ext_state(uuid) }
+            out.push(ExtInfo {
+                uuid, name, description, path: dir, schema_id,
+                schema_dir, shell_versions, session_modes, system, state,
+            })
+        }
+    }
+    out
+}
+
+fn schema_keys_contains(schema: str, key: str) -> bool needs { Host } {
+    if schema.is_empty() { return false }
+    list_contains(schema_list_keys(schema), key)
+}
+
+pub fn find_obsidian_ext(exts: Vec<ExtInfo>) -> Option<ExtInfo> needs { Host } {
+    for ext in exts {
+        if ext.schema_id.is_empty() { continue }
+        if schema_keys_contains(ext.schema_id, "panel-enabled") && schema_keys_contains(ext.schema_id, "dashboard-enabled") {
+            return .Some(ext.clone())
+        }
+    }
+    .None
+}
+
+pub fn find_lock_ext(exts: Vec<ExtInfo>) -> Option<ExtInfo> {
+    for ext in exts {
+        let n = ext.name.lower()
+        if n.contains("obsidian") && n.contains("lock") { return .Some(ext.clone()) }
+    }
+    .None
+}
+
+pub fn find_gdm_ext(exts: Vec<ExtInfo>) -> Option<ExtInfo> {
+    for ext in exts {
+        let n = ext.name.lower()
+        if n.contains("obsidian") && (ext.session_modes.contains("gdm") || n.contains("gdm")) { return .Some(ext.clone()) }
+    }
+    .None
+}
+
+fn shell_compatible(ext: ExtInfo, sysinfo: str) -> str {
+    let shell = parse_kv(sysinfo, "gnome_shell")
+    let major = ""
+    for line in shell.split("\n") {
+        if line.starts_with("GNOME Shell ") { major = line[12..].clone() }
+    }
+    // Extract leading digits from major version.
+    let digits = ""
+    for c in major.chars() {
+        if c >= 48u32 && c <= 57u32 {
+            digits.push(char_text(c.to_u8()))
+        } else {
+            break
+        }
+    }
+    if digits.is_empty() || ext.shell_versions.is_empty() { return "compatibility unknown" }
+    for m in ext.shell_versions.split(",") {
+        if m.trim() == digits { return "compatible with GNOME Shell ${digits}" }
+    }
+    "shell-version lists ${ext.shell_versions}; running GNOME Shell ${digits}"
+}
+
+pub fn extension_status(ext_schema: str) -> str needs { Host } {
+    let exts = discover_extensions()
+    let info = sysinfo_text()
+    for ext in exts {
+        if ext.schema_id == ext_schema && !ext_schema.is_empty() {
+            return "${ext.uuid}: ${ext.state}; ${shell_compatible(ext, info)}"
+        }
+    }
+    "Obsidian extension schema not discovered"
+}
+
+pub fn read_install_info() -> (str, str) needs { Host } {
+    let path = std.path.join(data_dir(), "install.json")
+    if !fs_exists(path) { return ("", "") }
+    let text = fs_read(path)
+    if text.is_empty() { return ("", "") }
+    let v = std.json.Value.parse(text) catch { _ => return ("", "") }
+    let repo = json_str(v, "repo_path")
+    let rev = json_str(v, "revision")
+    if !repo.starts_with("/") || !fs_is_dir(repo) { return ("", "") }
+    (repo, rev)
+}
+
+pub fn sysinfo_value(sysinfo: str, key: str) -> str {
+    let v = parse_kv(sysinfo, key)
+    if v.is_empty() { "unknown" } else { v }
+}
+
+pub fn shell_accessibility_present(ext_schema: str) -> str needs { Host } {
+    // Report only utilities that are actually discovered in the extension schema/source.
+    let keys = if ext_schema.is_empty() { [] } else { schema_list_keys(ext_schema) }
+    let present: Vec<str> = []
+    if list_contains(keys, "dashboard-enabled") { present.push("hover dashboard") }
+    if list_contains(keys, "media-enabled") { present.push("media overlay") }
+    if list_contains(keys, "help-keybinding") { present.push("shortcut help overlay") }
+    if list_contains(keys, "cava-enabled") { present.push("CAVA visualiser") }
+    if present.is_empty() { return "No Obsidian utilities detected" }
+    "Detected: ${std.text.join(present, ", ")}. Not implemented in deployed extension: command palette, clipboard history, scratchpad, tiling engine, focus timer."
+}

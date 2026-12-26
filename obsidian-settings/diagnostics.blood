@@ -1,0 +1,76 @@
+namespace obsidian_settings
+
+pub fn diagnostics_text() -> str needs { Host } {
+    let t = ""
+    let sys = sysinfo_text()
+    let exts = discover_extensions()
+    let obs = find_obsidian_ext(exts.clone())
+    let lock = find_lock_ext(exts.clone())
+    let gdm = find_gdm_ext(exts)
+    let tp = terminal_profile_path()
+    line_push(mut t, "Obsidian Settings diagnostics")
+    line_push(mut t, "Generated: ${now_text()}")
+    line_push(mut t, "App: Obsidian Settings ${APP_VERSION} · Blood 0.0.23 · GTK ${sysinfo_value(sys, "gtk")} · Libadwaita ${sysinfo_value(sys, "adwaita")}")
+    line_push(mut t, "OS: ${sysinfo_value(sys, "os")} (${sysinfo_value(sys, "os_version")})")
+    line_push(mut t, "Kernel: ${sysinfo_value(sys, "kernel")}")
+    line_push(mut t, "Session: ${sysinfo_value(sys, "session")} · ${sysinfo_value(sys, "desktop")}")
+    line_push(mut t, "GNOME Shell: ${sysinfo_value(sys, "gnome_shell")}")
+    line_push(mut t, "Paths shortened: home directory is shown as ~; hostname, username, tokens, clipboard and personal files are excluded.")
+    line_push(mut t, "")
+    line_push(mut t, "Extensions:")
+    if obs is .Some(o) {
+        line_push(mut t, "  Obsidian: ${o.uuid} · ${o.state} · schema ${if o.schema_id.is_empty() { "not discovered" } else { o.schema_id }} · shell-version ${o.shell_versions}")
+    } else {
+        line_push(mut t, "  Obsidian: not discovered")
+    }
+    if lock is .Some(l) {
+        line_push(mut t, "  Lock screen: ${l.uuid} · ${l.state} · shell-version ${l.shell_versions}")
+    } else {
+        line_push(mut t, "  Lock screen: not discovered")
+    }
+    if gdm is .Some(g) {
+        line_push(mut t, "  GDM greeter: ${g.uuid} · ${g.state} · shell-version ${g.shell_versions}")
+    } else {
+        line_push(mut t, "  GDM greeter: not discovered")
+    }
+    let ext_schema = if obs is .Some(o) { o.schema_id } else { "".clone() }
+    line_push(mut t, "")
+    line_push(mut t, "Discovery:")
+    line_push(mut t, "  Primary terminal: ${if which("gnome-terminal") is .Some(p) { "GNOME Terminal (${p})" } else { "Unavailable" }}")
+    line_push(mut t, "  Kitty: ${if which("kitty") is .Some(p) { "present (${p})" } else { "not installed — GNOME Terminal is primary" }}")
+    line_push(mut t, "  Fastfetch: ${if which("fastfetch") is .Some(p) { "present (${p})" } else { "not installed" }}")
+    line_push(mut t, "  CAVA: ${if which("cava") is .Some(p) { "present (${p})" } else { "not installed" }}")
+    line_push(mut t, "  Power profiles: ${power_info().replace("\n", " ")}")
+    line_push(mut t, "  GNOME Terminal profile: ${if tp.is_empty() { "not discovered" } else { terminal_profile_id() }}")
+    line_push(mut t, "  Obsidian unread extension key: ${if schema_keys_contains(ext_schema, "caffeine-enabled") { "caffeine-enabled exists but is not read by deployed extension" } else { "none observed" }}")
+    line_push(mut t, "")
+    line_push(mut t, "Shortcuts:")
+    let views = shortcut_views(ext_schema, tp)
+    let pairs = collisions(views.clone())
+    line_push(mut t, "  Discoverable active bindings: ${views.len()}")
+    line_push(mut t, "  Pre-existing collisions among discoverable bindings: ${pairs.len()}")
+    for p in pairs {
+        line_push(mut t, "    ${p.accel}: ${p.a_title} ↔ ${p.b_title}")
+    }
+    line_push(mut t, "  Limitation: hardware media-key fallback (*-static), compositor-internal and application-internal bindings may not be fully discoverable.")
+    line_push(mut t, "")
+    line_push(mut t, "Configuration state:")
+    line_push(mut t, "  Storage: ${display_home_path(data_dir())} (user-only directory 0700, snapshot files 0600)")
+    line_push(mut t, "  Adoption snapshot: ${load_adoption_summary()}")
+    line_push(mut t, "  Last verified transaction: ${last_verified_summary()}")
+    line_push(mut t, "  Recovery journal: ${journal_summary()}")
+    line_push(mut t, "  Latest snapshot: ${snapshot_summary_text()}")
+    line_push(mut t, "")
+    line_push(mut t, "Known limitations (truthful capability state):")
+    line_push(mut t, "  - Theme/palette editor, panel island geometry, dashboard widget ordering and media rendering extras are not supported by the deployed extensions and are shown read-only.")
+    line_push(mut t, "  - Kitty configuration editing is unavailable because Kitty is not installed; GNOME Terminal profile settings are managed instead.")
+    line_push(mut t, "  - Workspace names, active/occupied workspace state and window rules are not exposed by GNOME Shell 48 settings on Wayland.")
+    line_push(mut t, "  - Caffeine runtime state is observed session-wide via org.gnome.SessionManager.IsInhibited(8); attribution to a single app is not exposed by GNOME SessionManager.")
+    line_push(mut t, "  - No background daemon, network access, telemetry or shell command editor is included.")
+    t
+}
+
+pub fn diagnostics_text_for(st: State) -> str needs { Host } {
+    let _ = st
+    diagnostics_text()
+}

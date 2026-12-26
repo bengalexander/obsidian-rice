@@ -1,0 +1,434 @@
+namespace obsidian_settings
+
+// Narrow C ABI boundary: system adapters implemented in native/obs_ffi.c.
+// Strings and payloads cross as UTF-8 byte slices. Callers provide a writable
+// output buffer; the C side copies and NUL-terminates where the platform needs it.
+priv extern service Host {
+    fn c_home_dir(mut out: [u8]) -> i32 = "obs_c_home_dir";
+    fn c_getenv(name: [u8], mut out: [u8]) -> i32 = "obs_c_getenv";
+    fn c_now_ms() -> i64 = "obs_c_now_ms";
+    fn c_now_text(mut out: [u8]) -> i32 = "obs_c_now_text";
+
+    fn c_fs_read(path: [u8], mut out: [u8]) -> i32 = "obs_c_fs_read";
+    fn c_fs_write(path: [u8], data: [u8], mode: [u8]) -> i32 = "obs_c_fs_write";
+    fn c_fs_append(path: [u8], data: [u8]) -> i32 = "obs_c_fs_append";
+    fn c_fs_delete(path: [u8]) -> i32 = "obs_c_fs_delete";
+    fn c_fs_exists(path: [u8]) -> i32 = "obs_c_fs_exists";
+    fn c_fs_is_dir(path: [u8]) -> i32 = "obs_c_fs_is_dir";
+    fn c_fs_size(path: [u8]) -> i64 = "obs_c_fs_size";
+    fn c_fs_list(dir: [u8], mut out: [u8]) -> i32 = "obs_c_fs_list";
+    fn c_fs_mkdirs(path: [u8], mode: [u8]) -> i32 = "obs_c_fs_mkdirs";
+    fn c_sha256(data: [u8], mut out: [u8]) -> i32 = "obs_c_sha256";
+
+    fn c_schema_add_dir(path: [u8]) -> i32 = "obs_c_schema_add_dir";
+    fn c_gs_get(schema: [u8], key: [u8], path: [u8], mut out: [u8]) -> i32 = "obs_c_gs_get";
+    fn c_gs_set(schema: [u8], key: [u8], path: [u8], value: [u8]) -> i32 = "obs_c_gs_set";
+    fn c_gs_reset(schema: [u8], key: [u8], path: [u8]) -> i32 = "obs_c_gs_reset";
+    fn c_gs_default(schema: [u8], key: [u8], path: [u8], mut out: [u8]) -> i32 = "obs_c_gs_default";
+    fn c_gs_writable(schema: [u8], key: [u8], path: [u8]) -> i32 = "obs_c_gs_writable";
+    fn c_gs_user_set(schema: [u8], key: [u8], path: [u8]) -> i32 = "obs_c_gs_user_set";
+    fn c_gs_get_strv(schema: [u8], key: [u8], path: [u8], mut out: [u8]) -> i32 = "obs_c_gs_get_strv";
+    fn c_gs_set_strv(schema: [u8], key: [u8], path: [u8], value: [u8]) -> i32 = "obs_c_gs_set_strv";
+    fn c_gs_schema_present(schema: [u8]) -> i32 = "obs_c_gs_schema_present";
+    fn c_gs_list_keys(schema: [u8], mut out: [u8]) -> i32 = "obs_c_gs_list_keys";
+    fn c_gs_key_meta(schema: [u8], key: [u8], mut out: [u8]) -> i32 = "obs_c_gs_key_meta";
+
+    fn c_sysinfo(mut out: [u8]) -> i32 = "obs_c_sysinfo";
+    fn c_extensions_list(mut out: [u8]) -> i32 = "obs_c_extensions_list";
+    fn c_extension_info(uuid: [u8], mut out: [u8]) -> i32 = "obs_c_extension_info";
+    fn c_caffeine_status(mut out: [u8]) -> i32 = "obs_c_caffeine_status";
+    fn c_mpris_players(mut out: [u8]) -> i32 = "obs_c_mpris_players";
+    fn c_power_info(mut out: [u8]) -> i32 = "obs_c_power_info";
+    fn c_power_set(name: [u8]) -> i32 = "obs_c_power_set";
+    fn c_which(name: [u8], mut out: [u8]) -> i32 = "obs_c_which";
+    fn c_debian_logo(mut out: [u8]) -> i32 = "obs_c_debian_logo";
+
+    fn c_open_folder(path: [u8]) -> i32 = "obs_c_open_folder";
+    fn c_open_terminal() -> i32 = "obs_c_open_terminal";
+    fn c_open_settings(panel: [u8]) -> i32 = "obs_c_open_settings";
+    fn c_import_wallpaper(src: [u8], dest: [u8], mut out: [u8]) -> i32 = "obs_c_import_wallpaper";
+    fn c_accel_normalize(text: [u8], mut out: [u8]) -> i32 = "obs_c_accel_normalize";
+}
+
+priv const BUF_CAP: u64 = 524288
+
+priv fn new_buf() -> std.bytes.Bytes {
+    std.bytes.Bytes.zeroed(BUF_CAP)
+}
+
+priv fn buf_text(b: std.bytes.Bytes, n: i32) -> Option<str> {
+    if n < 0 { return .None }
+    let len = n.to_u64()
+    if len > b.len() { return .None }
+    let s = b.to_str_range(0, len) catch { std.Malformed { .. } => "" }
+    .Some(s)
+}
+
+priv fn home_dir() -> str needs { Host } {
+    let b = new_buf()
+    let n = Host.c_home_dir(mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? "/"
+}
+
+priv fn env_value(name: str) -> str needs { Host } {
+    let nb = std.bytes.of_str(name)
+    let b = new_buf()
+    let n = Host.c_getenv(nb, mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn now_ms() -> i64 needs { Host } {
+    Host.c_now_ms()
+}
+
+priv fn now_text() -> str needs { Host } {
+    let b = new_buf()
+    let n = Host.c_now_text(mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn fs_read_cap(path: str) -> Option<str> needs { Host } {
+    let pb = std.bytes.of_str(path)
+    let b = new_buf()
+    let n = Host.c_fs_read(pb, mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n)
+}
+
+priv fn fs_read(path: str) -> str needs { Host } {
+    fs_read_cap(path) ?? ""
+}
+
+priv fn fs_write(path: str, content: str, mode: str) -> bool needs { Host } {
+    let pb = std.bytes.of_str(path)
+    let cb = std.bytes.of_str(content)
+    let mb = std.bytes.of_str(mode)
+    Host.c_fs_write(pb, cb, mb) == 0
+}
+
+priv fn fs_append(path: str, content: str) -> bool needs { Host } {
+    let pb = std.bytes.of_str(path)
+    let cb = std.bytes.of_str(content)
+    Host.c_fs_append(pb, cb) == 0
+}
+
+priv fn fs_delete(path: str) -> bool needs { Host } {
+    let pb = std.bytes.of_str(path)
+    Host.c_fs_delete(pb) == 0
+}
+
+priv fn fs_exists(path: str) -> bool needs { Host } {
+    if path.is_empty() { return false }
+    let pb = std.bytes.of_str(path)
+    Host.c_fs_exists(pb) == 1
+}
+
+priv fn fs_is_dir(path: str) -> bool needs { Host } {
+    if path.is_empty() { return false }
+    let pb = std.bytes.of_str(path)
+    Host.c_fs_is_dir(pb) == 1
+}
+
+priv fn fs_size(path: str) -> i64 needs { Host } {
+    let pb = std.bytes.of_str(path)
+    Host.c_fs_size(pb)
+}
+
+priv fn fs_mkdirs(path: str, mode: str) -> bool needs { Host } {
+    let pb = std.bytes.of_str(path)
+    let mb = std.bytes.of_str(mode)
+    Host.c_fs_mkdirs(pb, mb) == 0
+}
+
+priv fn fs_list(dir: str) -> Vec<str> needs { Host } {
+    let db = std.bytes.of_str(dir)
+    let b = new_buf()
+    let n = Host.c_fs_list(db, mut b.slice_mut(0, BUF_CAP))
+    let s = buf_text(b, n) ?? ""
+    let items: Vec<str> = []
+    if !s.is_empty() {
+        for part in s.split("\n") {
+            if !part.is_empty() { items.push(part.clone()) }
+        }
+    }
+    items
+}
+
+priv fn sha256_hex(data: str) -> str needs { Host } {
+    let db = std.bytes.of_str(data)
+    let b = new_buf()
+    let n = Host.c_sha256(db, mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn schema_add_dir(path: str) -> bool needs { Host } {
+    let pb = std.bytes.of_str(path)
+    Host.c_schema_add_dir(pb) == 0
+}
+
+priv fn gs_get(schema: str, key: str, path: str) -> Option<str> needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let pb = std.bytes.of_str(path)
+    let b = new_buf()
+    let n = Host.c_gs_get(sb, kb, pb, mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n)
+}
+
+priv fn gs_get_or(schema: str, key: str, path: str) -> str needs { Host } {
+    gs_get(schema, key, path) ?? ""
+}
+
+priv fn gs_set(schema: str, key: str, path: str, value: str) -> bool needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let pb = std.bytes.of_str(path)
+    let vb = std.bytes.of_str(value)
+    Host.c_gs_set(sb, kb, pb, vb) == 0
+}
+
+priv fn gs_reset(schema: str, key: str, path: str) -> bool needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let pb = std.bytes.of_str(path)
+    Host.c_gs_reset(sb, kb, pb) == 0
+}
+
+priv fn gs_default(schema: str, key: str, path: str) -> Option<str> needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let pb = std.bytes.of_str(path)
+    let b = new_buf()
+    let n = Host.c_gs_default(sb, kb, pb, mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n)
+}
+
+priv fn gs_writable(schema: str, key: str, path: str) -> bool needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let pb = std.bytes.of_str(path)
+    Host.c_gs_writable(sb, kb, pb) == 1
+}
+
+priv fn gs_user_set(schema: str, key: str, path: str) -> bool needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let pb = std.bytes.of_str(path)
+    Host.c_gs_user_set(sb, kb, pb) == 1
+}
+
+priv fn gs_get_strv(schema: str, key: str, path: str) -> Vec<str> needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let pb = std.bytes.of_str(path)
+    let b = new_buf()
+    let n = Host.c_gs_get_strv(sb, kb, pb, mut b.slice_mut(0, BUF_CAP))
+    let s = buf_text(b, n) ?? ""
+    let items: Vec<str> = []
+    if !s.is_empty() {
+        for part in s.split("\n") {
+            if !part.is_empty() { items.push(part.clone()) }
+        }
+    }
+    items
+}
+
+priv fn gs_set_strv(schema: str, key: str, path: str, values: Vec<str>) -> bool needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let pb = std.bytes.of_str(path)
+    let joined = std.text.join(values, "\n")
+    let vb = std.bytes.of_str(joined)
+    Host.c_gs_set_strv(sb, kb, pb, vb) == 0
+}
+
+priv fn schema_present(schema: str) -> bool needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    Host.c_gs_schema_present(sb) == 1
+}
+
+priv fn schema_list_keys(schema: str) -> Vec<str> needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let b = new_buf()
+    let n = Host.c_gs_list_keys(sb, mut b.slice_mut(0, BUF_CAP))
+    let s = buf_text(b, n) ?? ""
+    let items: Vec<str> = []
+    if !s.is_empty() {
+        for part in s.split("\n") {
+            if !part.is_empty() { items.push(part.clone()) }
+        }
+    }
+    items
+}
+
+priv fn key_meta(schema: str, key: str) -> str needs { Host } {
+    let sb = std.bytes.of_str(schema)
+    let kb = std.bytes.of_str(key)
+    let b = new_buf()
+    let n = Host.c_gs_key_meta(sb, kb, mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn sysinfo_text() -> str needs { Host } {
+    let b = new_buf()
+    let n = Host.c_sysinfo(mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn extensions_text() -> str needs { Host } {
+    let b = new_buf()
+    let n = Host.c_extensions_list(mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn extension_info(uuid: str) -> str needs { Host } {
+    let ub = std.bytes.of_str(uuid)
+    let b = new_buf()
+    let n = Host.c_extension_info(ub, mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn caffeine_status() -> str needs { Host } {
+    let b = new_buf()
+    let n = Host.c_caffeine_status(mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? "unavailable"
+}
+
+priv fn mpris_players() -> Vec<str> needs { Host } {
+    let b = new_buf()
+    let n = Host.c_mpris_players(mut b.slice_mut(0, BUF_CAP))
+    let s = buf_text(b, n) ?? ""
+    let items: Vec<str> = []
+    if !s.is_empty() {
+        for part in s.split("\n") {
+            if !part.is_empty() { items.push(part.clone()) }
+        }
+    }
+    items
+}
+
+priv fn power_info() -> str needs { Host } {
+    let b = new_buf()
+    let n = Host.c_power_info(mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn power_set(name: str) -> bool needs { Host } {
+    let nb = std.bytes.of_str(name)
+    Host.c_power_set(nb) == 0
+}
+
+priv fn which(name: str) -> Option<str> needs { Host } {
+    let nb = std.bytes.of_str(name)
+    let b = new_buf()
+    let n = Host.c_which(nb, mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n)
+}
+
+priv fn debian_logo() -> str needs { Host } {
+    let b = new_buf()
+    let n = Host.c_debian_logo(mut b.slice_mut(0, BUF_CAP))
+    buf_text(b, n) ?? ""
+}
+
+priv fn open_folder(path: str) -> bool needs { Host } {
+    let pb = std.bytes.of_str(path)
+    Host.c_open_folder(pb) == 0
+}
+
+priv fn open_terminal() -> bool needs { Host } {
+    Host.c_open_terminal() == 0
+}
+
+priv fn open_settings(panel: str) -> bool needs { Host } {
+    let pb = std.bytes.of_str(panel)
+    Host.c_open_settings(pb) == 0
+}
+
+priv fn import_wallpaper(src: str, dest: str) -> Option<str> needs { Host } {
+    let sb = std.bytes.of_str(src)
+    let db = std.bytes.of_str(dest)
+    let b = new_buf()
+    let n = Host.c_import_wallpaper(sb, db, mut b.slice_mut(0, BUF_CAP))
+    if n < 0 {
+        return .Some("wallpaper import failed")
+    }
+    if n > 0 {
+        return .Some(buf_text(b, n) ?? "wallpaper import rejected")
+    }
+    .None
+}
+
+priv fn normalize_accel(text: str) -> Option<str> needs { Host } {
+    let tb = std.bytes.of_str(text)
+    let b = new_buf()
+    let n = Host.c_accel_normalize(tb, mut b.slice_mut(0, BUF_CAP))
+    if n < 0 { return .None }
+    buf_text(b, n)
+}
+
+priv fn xdg_data_home() -> str needs { Host } {
+    let x = env_value("XDG_DATA_HOME")
+    if !x.is_empty() && x.starts_with("/") { return x }
+    std.path.join(home_dir(), ".local/share")
+}
+
+priv fn xdg_config_home() -> str needs { Host } {
+    let x = env_value("XDG_CONFIG_HOME")
+    if !x.is_empty() && x.starts_with("/") { return x }
+    std.path.join(home_dir(), ".config")
+}
+
+priv fn data_dir() -> str needs { Host } {
+    std.path.join(xdg_data_home(), "obsidian-settings")
+}
+
+priv fn snapshots_dir() -> str needs { Host } {
+    std.path.join(data_dir(), "snapshots")
+}
+
+priv fn commits_dir() -> str needs { Host } {
+    std.path.join(data_dir(), "commits")
+}
+
+priv fn journal_path() -> str needs { Host } {
+    std.path.join(data_dir(), "journal.json")
+}
+
+priv fn adoption_pointer_path() -> str needs { Host } {
+    std.path.join(data_dir(), "adoption.id")
+}
+
+priv fn backgrounds_dir() -> str needs { Host } {
+    std.path.join(xdg_data_home(), "backgrounds/obsidian-rice")
+}
+
+priv fn extension_roots() -> Vec<str> needs { Host } {
+    let roots: Vec<str> = []
+    let user = std.path.join(xdg_data_home(), "gnome-shell/extensions")
+    if fs_is_dir(user) { roots.push(user) }
+    let sys = "/usr/share/gnome-shell/extensions"
+    if fs_is_dir(sys) { roots.push(sys) }
+    roots
+}
+
+priv fn line_push(mut s: str, line: str) {
+    if !s.is_empty() { s.push("\n") }
+    s.push(line)
+}
+
+priv fn sanitize_field(s: str) -> str {
+    s.replace("\t", " ").replace("\n", " ").replace("\r", " ")
+}
+
+priv fn sanitize_multiline(s: str) -> str {
+    s.replace("\r\n", "\n").replace("\r", "\n")
+}
+
+priv fn write_output(text: str, mut out: [u8]) -> i32 {
+    let bytes = std.bytes.of_str(text)
+    let n = if bytes.len() < out.len() { bytes.len() } else { out.len() }
+    let all = bytes.view_of()
+    for i in 0..n { out[i] = all[i] }
+    if n < out.len() { out[n] = 0u8 }
+    n.to_i32()
+}

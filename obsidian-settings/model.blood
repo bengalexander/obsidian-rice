@@ -1,0 +1,328 @@
+namespace obsidian_settings
+
+pub const APP_VERSION: str = "0.1.0"
+
+@derive(std.Json, Default)
+pub struct SnapItem {
+    pub id: str = ""
+    pub title: str = ""
+    pub scope: str = ""
+    pub backend: str = "gsettings"
+    pub schema: str = ""
+    pub key: str = ""
+    pub path: str = ""
+    pub value: str = ""
+    pub was_set: bool = true
+}
+
+@derive(std.Json, Default)
+pub struct Snapshot {
+    pub version: u64 = 1
+    pub id: str = ""
+    pub label: str = ""
+    pub timestamp: str = ""
+    pub kind: str = ""
+    pub note: str = ""
+    pub pinned: bool = false
+    pub app_version: str = ""
+    pub rice_revision: str = ""
+    pub created_ms: i64 = 0
+    pub items: Vec<SnapItem> = []
+}
+
+@derive(std.Json, Default)
+pub struct CommitChange {
+    pub id: str = ""
+    pub title: str = ""
+    pub scope: str = ""
+    pub before: SnapItem = SnapItem {}
+    pub after: SnapItem = SnapItem {}
+}
+
+@derive(std.Json, Default)
+pub struct CommitRecord {
+    pub version: u64 = 1
+    pub id: str = ""
+    pub timestamp: str = ""
+    pub kind: str = "apply"
+    pub status: str = "committed"
+    pub label: str = ""
+    pub snapshot_id: str = ""
+    pub message: str = ""
+    pub created_ms: i64 = 0
+    pub changes: Vec<CommitChange> = []
+}
+
+@derive(std.Json, Default)
+pub struct Journal {
+    pub version: u64 = 1
+    pub tx_id: str = ""
+    pub timestamp: str = ""
+    pub state: str = "applying"
+    pub items: Vec<SnapItem> = []
+}
+
+@derive(std.Json, Default)
+pub struct ManifestEntry {
+    pub id: str = ""
+    pub value: str = ""
+}
+
+@derive(std.Json, Default)
+pub struct Manifest {
+    pub format: str = "obsidian-settings-export"
+    pub version: u64 = 1
+    pub created: str = ""
+    pub app_version: str = ""
+    pub settings: Vec<ManifestEntry> = []
+    pub warnings: Vec<str> = []
+}
+
+pub struct SettingDesc {
+    pub id: str
+    pub page: str
+    pub kind: str
+    pub title: str
+    pub description: str
+    pub min: i64
+    pub max: i64
+    pub step: i64
+    pub options: str
+    pub unit: str
+    pub apply_scope: str
+    pub schema: str
+    pub key: str
+    pub path: str
+    pub backend: str
+    pub synonyms: str
+}
+
+@derive(Default)
+pub struct PendingChange {
+    pub id: str = ""
+    pub proposed: str = ""
+    pub base: str = ""
+    pub base_was_set: bool = true
+    pub reassigned: bool = false
+}
+
+@derive(Default)
+pub struct Op {
+    pub id: str = ""
+    pub title: str = ""
+    pub scope: str = ""
+    pub backend: str = "gsettings"
+    pub schema: str = ""
+    pub key: str = ""
+    pub path: str = ""
+    pub value: str = ""
+    pub action: str = "set"
+    pub before: str = ""
+    pub before_was_set: bool = true
+}
+
+@derive(Default)
+pub struct PlanChange {
+    pub id: str = ""
+    pub title: str = ""
+    pub current: str = ""
+    pub proposed: str = ""
+    pub scope: str = ""
+    pub enabled: bool = true
+    pub note: str = ""
+    pub backend: str = "gsettings"
+    pub schema: str = ""
+    pub key: str = ""
+    pub path: str = ""
+    pub value: str = ""
+    pub action: str = "set"
+}
+
+@derive(Default)
+pub struct Plan {
+    pub token: str = ""
+    pub kind: str = ""
+    pub title: str = ""
+    pub warning: str = ""
+    pub changes: Vec<PlanChange> = []
+}
+
+@derive(Default)
+pub struct KeyMeta {
+    pub type_name: str = ""
+    pub default: str = ""
+    pub has_range: bool = false
+    pub range_min: i64 = 0
+    pub range_max: i64 = 0
+    pub choices: str = ""
+}
+
+pub const PAGES: Vec<str> = [
+    "Overview", "Appearance", "Status bar", "Dashboard", "Media",
+    "Terminal", "Shortcuts", "Workspaces", "Performance", "Backup",
+]
+
+pub fn char_text(c: u8) -> str {
+    let arr: [u8; 1] = [c]
+    std.text.from_utf8_slice(arr) catch { std.Malformed { .. } => "" }
+}
+
+priv fn hex_digit(c: u8) -> bool {
+    (c >= 48u8 && c <= 57u8) || (c >= 65u8 && c <= 70u8) || (c >= 97u8 && c <= 102u8)
+}
+
+pub fn validate_color(value: str) -> Option<str> {
+    let v = value.trim()
+    if v.len() != 7 { return .None }
+    let b = std.bytes.of_str(v)
+    let raw = b.view_of()
+    if raw[0] != 35u8 { return .None }
+    for i in 1..7u64 {
+        if !hex_digit(raw[i]) { return .None }
+    }
+    .Some(v.lower())
+}
+
+pub fn validate_bool(value: str) -> Option<str> {
+    let v = value.trim().lower()
+    if v == "true" || v == "1" || v == "on" { return .Some("true") }
+    if v == "false" || v == "0" || v == "off" { return .Some("false") }
+    .None
+}
+
+pub fn validate_int(value: str, lo: i64, hi: i64) -> Option<str> {
+    let v = value.trim()
+    let n = std.num.parse_i64(v) catch { _ => return .None }
+    if n < lo || n > hi { return .None }
+    .Some(std.text.show(n))
+}
+
+pub fn option_list(options: str) -> Vec<str> {
+    let items: Vec<str> = []
+    if options.is_empty() { return items }
+    for part in options.split(",") {
+        let p = part.trim()
+        if !p.is_empty() { items.push(p) }
+    }
+    items
+}
+
+pub fn validate_enum(value: str, options: str) -> Option<str> {
+    let v = value.trim()
+    for o in option_list(options) {
+        if o == v { return .Some(v) }
+    }
+    .None
+}
+
+pub fn validate_text(value: str) -> Option<str> {
+    if value.len() > 1024 { return .None }
+    if value.contains("\t") || value.contains("\n") || value.contains("\r") { return .None }
+    .Some(value.trim())
+}
+
+pub fn validate_font(value: str) -> Option<str> {
+    let v = value.trim()
+    if v.is_empty() || v.len() > 128 { return .None }
+    if v.contains("\t") || v.contains("\n") || v.contains("\r") { return .None }
+    // Pango font descriptions need a family and may carry a numeric size.
+    let b = std.bytes.of_str(v)
+    let raw = b.view_of()
+    if raw[0] == 32u8 { return .None }
+    let last = raw[raw.len() - 1u64]
+    if last == 32u8 { return .None }
+    .Some(v)
+}
+
+pub fn validate_value(desc: SettingDesc, value: str) -> Option<str> {
+    if desc.kind == "bool" { return validate_bool(value) }
+    if desc.kind == "int" { return validate_int(value, desc.min, desc.max) }
+    if desc.kind == "enum" { return validate_enum(value, desc.options) }
+    if desc.kind == "color" { return validate_color(value) }
+    if desc.kind == "font" { return validate_font(value) }
+    if desc.kind == "string" { return validate_text(value) }
+    .None
+}
+
+pub fn bool_text(value: bool) -> str {
+    if value { "true" } else { "false" }
+}
+
+pub fn snapshot_encode(s: Snapshot) -> str {
+    std.json.encode(s)
+}
+
+pub fn snapshot_decode(text: str) -> Option<Snapshot> {
+    .Some(std.json.decode<Snapshot>(text) catch { _ => return .None })
+}
+
+pub fn manifest_encode(m: Manifest) -> str {
+    std.json.encode(m)
+}
+
+pub fn manifest_decode(text: str) -> Option<Manifest> {
+    .Some(std.json.decode<Manifest>(text) catch { _ => return .None })
+}
+
+pub fn commit_encode(c: CommitRecord) -> str {
+    std.json.encode(c)
+}
+
+pub fn commit_decode(text: str) -> Option<CommitRecord> {
+    .Some(std.json.decode<CommitRecord>(text) catch { _ => return .None })
+}
+
+pub fn journal_encode(j: Journal) -> str {
+    std.json.encode(j)
+}
+
+pub fn journal_decode(text: str) -> Option<Journal> {
+    .Some(std.json.decode<Journal>(text) catch { _ => return .None })
+}
+
+pub fn timestamp() -> str needs { Host } {
+    now_text()
+}
+
+pub fn key_meta_parse(text: str) -> KeyMeta {
+    let m = KeyMeta {}
+    for raw in text.split("\n") {
+        let line = raw.clone()
+        if line.starts_with("type=") {
+            m.type_name = line[5..].clone()
+        } else if line.starts_with("default=") {
+            m.default = line[8..].clone()
+        } else if line.starts_with("range=") {
+            let rest = line[6..].clone()
+            let parts = rest.split(",")
+            if parts.len() == 2 {
+                let lo = std.num.parse_i64(parts[0].trim()) catch { _ => { continue } }
+                let hi = std.num.parse_i64(parts[1].trim()) catch { _ => { continue } }
+                m.has_range = true
+                m.range_min = lo
+                m.range_max = hi
+            }
+        } else if line.starts_with("choices=") {
+            m.choices = line[8..].clone()
+        }
+    }
+    m
+}
+
+pub fn split_lines(text: str) -> Vec<str> {
+    let items: Vec<str> = []
+    if text.is_empty() { return items }
+    for part in text.split("\n") {
+        if !part.is_empty() { items.push(part.clone()) }
+    }
+    items
+}
+
+pub fn parse_kv(text: str, key: str) -> str {
+    for line in text.split("\n") {
+        if line.starts_with("${key}=") {
+            return line[key.len() + 1u64..].clone()
+        }
+    }
+    ""
+}

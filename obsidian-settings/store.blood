@@ -1,0 +1,301 @@
+namespace obsidian_settings
+
+pub fn ensure_dirs() -> bool needs { Host } {
+    if !fs_mkdirs(data_dir(), "0700") { return false }
+    if !fs_mkdirs(snapshots_dir(), "0700") { return false }
+    if !fs_mkdirs(commits_dir(), "0700") { return false }
+    true
+}
+
+fn snapshot_path(id: str) -> str needs { Host } {
+    std.path.join(snapshots_dir(), "${id}.json")
+}
+
+fn commit_path(id: str) -> str needs { Host } {
+    std.path.join(commits_dir(), "${id}.json")
+}
+
+pub fn gen_id(prefix: str) -> str needs { Host } {
+    let base = "${prefix}-${now_ms()}"
+    let candidate = base.clone()
+    let n = 1u64
+    while fs_exists(snapshot_path(candidate)) || fs_exists(commit_path(candidate)) {
+        candidate = "${base}-${n}"
+        n += 1u64
+    }
+    candidate
+}
+
+pub fn snapshot_write(s: Snapshot) -> bool needs { Host } {
+    if !ensure_dirs() { return false }
+    let text = std.json.encode_pretty(s)
+    fs_write(snapshot_path(s.id), text, "0600")
+}
+
+pub fn snapshot_load(id: str) -> Option<Snapshot> needs { Host } {
+    if id.is_empty() { return .None }
+    // Reject path components in snapshot identifiers.
+    if id.contains("/") || id.contains("..") { return .None }
+    let text = fs_read(snapshot_path(id))
+    if text.is_empty() { return .None }
+    .Some(std.json.decode<Snapshot>(text) catch { _ => return .None })
+}
+
+pub fn snapshot_list() -> Vec<Snapshot> needs { Host } {
+    let out: Vec<Snapshot> = []
+    for name in fs_list(snapshots_dir()) {
+        if !name.ends_with(".json") { continue }
+        let id = name[0..name.len() - 5u64]
+        if snapshot_load(id) is .Some(s) { out.push(s) }
+    }
+    out.sort_by { a, b => b.created_ms.cmp(a.created_ms) }
+    out
+}
+
+pub fn snapshot_delete(id: str) -> bool needs { Host } {
+    if id.is_empty() || id.contains("/") || id.contains("..") { return false }
+    fs_delete(snapshot_path(id))
+}
+
+pub fn commit_write(c: CommitRecord) -> bool needs { Host } {
+    if !ensure_dirs() { return false }
+    let text = std.json.encode_pretty(c)
+    fs_write(commit_path(c.id), text, "0600")
+}
+
+pub fn commit_list() -> Vec<CommitRecord> needs { Host } {
+    let out: Vec<CommitRecord> = []
+    for name in fs_list(commits_dir()) {
+        if !name.ends_with(".json") { continue }
+        let id = name[0..name.len() - 5u64]
+        let text = fs_read(commit_path(id))
+        if text.is_empty() { continue }
+        let rec = std.json.decode<CommitRecord>(text) catch { _ => continue }
+        out.push(rec)
+    }
+    out.sort_by { a, b => b.created_ms.cmp(a.created_ms) }
+    out
+}
+
+pub fn latest_commit() -> Option<CommitRecord> needs { Host } {
+    for c in commit_list() {
+        if c.status == "committed" { return .Some(c.clone()) }
+    }
+    .None
+}
+
+pub fn journal_load() -> Option<Journal> needs { Host } {
+    let text = fs_read(journal_path())
+    if text.is_empty() { return .None }
+    .Some(std.json.decode<Journal>(text) catch { _ => return .None })
+}
+
+pub fn journal_write(j: Journal) -> bool needs { Host } {
+    if !ensure_dirs() { return false }
+    let text = journal_encode(j)
+    fs_write(journal_path(), text, "0600")
+}
+
+pub fn journal_clear() -> bool needs { Host } {
+    if !fs_exists(journal_path()) { return true }
+    fs_delete(journal_path())
+}
+
+pub fn adoption_id_saved() -> str needs { Host } {
+    fs_read(adoption_pointer_path()).trim()
+}
+
+pub fn adoption_load() -> Option<Snapshot> needs { Host } {
+    let id = adoption_id_saved()
+    if !id.is_empty() {
+        if snapshot_load(id) is .Some(s) { return .Some(s) }
+    }
+    // Fall back to scanning by kind.
+    let snaps = snapshot_list()
+    for s in snaps {
+        if s.kind == "adoption" { return .Some(s.clone()) }
+    }
+    .None
+}
+
+pub fn read_typed_value(schema: str, key: str, path: str) -> (str, bool) needs { Host } {
+    if schema.is_empty() || key.is_empty() || !schema_present(schema) { return ("", false) }
+    let meta = key_meta_parse(key_meta(schema, key))
+    if meta.type_name.is_empty() { return ("", false) }
+    let was_set = gs_user_set(schema, key, path)
+    if meta.type_name == "as" {
+        let vals = gs_get_strv(schema, key, path)
+        return (std.text.join(vals, "\n"), was_set)
+    }
+    let v = gs_get_or(schema, key, path)
+    (v, was_set)
+}
+
+pub fn descriptor_item(d: SettingDesc) -> Option<SnapItem> needs { Host } {
+    if d.backend == "readout" || d.backend == "action" || d.backend == "link" || d.backend == "powerprofile" { return .None }
+    if d.backend == "wallpaper" {
+        let v = wallpaper_value()
+        if v == "Unavailable" { return .None }
+        let was = gs_user_set(BG_SCHEMA, "picture-uri-dark", "")
+        return .Some(SnapItem {
+            id: d.id.clone(), title: d.title.clone(), scope: d.apply_scope.clone(), backend: "gsettings".clone(),
+            schema: BG_SCHEMA.clone(), key: "picture-uri-dark".clone(), path: "".clone(), value: v, was_set: was,
+        })
+    }
+    if d.schema.is_empty() || d.key.is_empty() { return .None }
+    if !schema_present(d.schema) { return .None }
+    if d.schema == TERM_SCHEMA && d.path.is_empty() { return .None }
+    let (value, was_set) = read_typed_value(d.schema, d.key, d.path)
+    .Some(SnapItem {
+        id: d.id.clone(), title: d.title.clone(), scope: d.apply_scope.clone(), backend: "gsettings".clone(),
+        schema: d.schema.clone(), key: d.key.clone(), path: d.path.clone(), value, was_set,
+    })
+}
+
+fn shortcut_key_managed(kind: str, key: str) -> bool {
+    if key == "custom-keybindings" { return false }
+    if kind == "media" && key.ends_with("-static") { return false }
+    if kind == "obs" && !key.ends_with("-keybinding") { return false }
+    let (protected, _) = protected_reason_for(key)
+    !protected
+}
+
+fn capture_schema_shortcuts(mut out: Vec<SnapItem>, kind: str, schema: str) needs { Host } {
+    if schema.is_empty() || !schema_present(schema) { return }
+    for key_raw in schema_list_keys(schema) {
+        let key = key_raw.clone()
+        if !shortcut_key_managed(kind, key) { continue }
+        let meta = key_meta_parse(key_meta(schema, key))
+        if meta.type_name != "as" && meta.type_name != "s" { continue }
+        let (value, was_set) = read_typed_value(schema, key, "")
+        let title = known_title(kind, key)
+        let scope = if kind == "obs" && key == "dismiss-keybinding" { "Overlay (while dashboard/media/help open)" } else { "Global" }
+        let id = if kind == "custom" { "shortcut:custom:${schema}:${key}" } else { "shortcut:${kind}:${key}" }
+        out.push(SnapItem {
+            id, title, scope: scope.clone(), backend: "gsettings".clone(),
+            schema: schema.clone(), key: key.clone(), path: "".clone(), value, was_set,
+        })
+    }
+}
+
+fn capture_custom_shortcuts(mut out: Vec<SnapItem>) needs { Host } {
+    let schema = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
+    if !schema_present(schema) { return }
+    for p_raw in gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "") {
+        let p = p_raw.clone()
+        let name = gs_get_or(schema, "name", p.clone()).trim()
+        let title = if name.is_empty() { "Custom shortcut".clone() } else { sanitize_field(name) }
+        let meta = key_meta_parse(key_meta(schema, "binding"))
+        let value = gs_get_or(schema, "binding", p.clone())
+        let was_set = gs_user_set(schema, "binding", p.clone())
+        let type_name = if meta.type_name.is_empty() { "s".clone() } else { meta.type_name }
+        if type_name == "as" {
+            out.push(SnapItem {
+                id: "shortcut:custom:${p}", title, scope: "Global".clone(), backend: "gsettings",
+                schema: schema.clone(), key: "binding".clone(), path: p.clone(), value, was_set,
+            })
+        } else {
+            out.push(SnapItem {
+                id: "shortcut:custom:${p}", title, scope: "Global".clone(), backend: "gsettings",
+                schema: schema.clone(), key: "binding".clone(), path: p, value, was_set,
+            })
+        }
+    }
+}
+
+pub fn capture_all_items(ext_schema: str, tp: str) -> Vec<SnapItem> needs { Host } {
+    let items: Vec<SnapItem> = []
+    for d in all_settings(ext_schema, tp) {
+        if descriptor_item(d) is .Some(item) {
+            items.push(item)
+        }
+    }
+    capture_schema_shortcuts(mut items, "wm", WM_SCHEMA)
+    capture_schema_shortcuts(mut items, "shell", SHELL_SCHEMA)
+    capture_schema_shortcuts(mut items, "obs", ext_schema)
+    capture_schema_shortcuts(mut items, "media", MEDIA_SCHEMA)
+    capture_custom_shortcuts(mut items)
+    items
+}
+
+pub fn adoption_ensure(ext_schema: str, tp: str) -> Snapshot needs { Host } {
+    if adoption_load() is .Some(s) { return s }
+    ensure_dirs()
+    let id = gen_id("adoption")
+    let s = Snapshot {
+        version: 1,
+        id,
+        label: "Initial adoption snapshot".clone(),
+        timestamp: now_text(),
+        kind: "adoption".clone(),
+        note: "Protected baseline captured automatically before first mutation. No secrets or personal files are included.".clone(),
+        pinned: true,
+        app_version: APP_VERSION.clone(),
+        rice_revision: "".clone(),
+        created_ms: now_ms(),
+        items: capture_all_items(ext_schema, tp),
+    }
+    let _ = snapshot_write(s);
+    let _ = fs_write(adoption_pointer_path(), s.id.clone(), "0600");
+    s
+}
+
+pub fn prune_snapshots() -> u64 needs { Host } {
+    let snaps = snapshot_list()
+    let deleted = 0u64
+    let auto_count = 0u64
+    let total_size = 0u64
+    for s in snaps {
+        let sz = fs_size(snapshot_path(s.id))
+        if sz > 0 { total_size += sz.to_u64() }
+        if s.kind == "transaction" && !s.pinned { auto_count += 1u64 }
+    }
+    // Delete oldest automatic snapshots beyond 40 entries or ~10 MiB.
+    let limit: u64 = 10u64 * 1024u64 * 1024u64
+    let remaining_auto = auto_count
+    // snapshot_list is newest first; walk from the end.
+    let n = snapshot_list().len()
+    let idx = n
+    while idx > 0u64 {
+        idx -= 1u64
+        let s = snapshot_list()[idx]
+        let sz = fs_size(snapshot_path(s.id))
+        let szu = if sz > 0 { sz.to_u64() } else { 0u64 }
+        if s.kind == "transaction" && !s.pinned && (remaining_auto > 40u64 || total_size > limit) {
+            if snapshot_delete(s.id) {
+                deleted += 1u64
+                remaining_auto -= 1u64
+                if total_size >= szu { total_size -= szu } else { total_size = 0u64 }
+            }
+        }
+    }
+    deleted
+}
+
+pub fn load_adoption_summary() -> str needs { Host } {
+    if adoption_load() is .Some(s) {
+        return "Protected baseline: ${s.label} · ${s.timestamp} · ${s.items.len()} values (pinned)"
+    }
+    "No adoption snapshot yet — it will be created before the first mutation"
+}
+
+pub fn last_verified_summary() -> str needs { Host } {
+    if latest_commit() is .Some(c) {
+        return "tx ${c.id} · ${c.timestamp} · ${c.changes.len()} change(s) verified"
+    }
+    "No committed transaction yet"
+}
+
+pub fn journal_summary() -> str needs { Host } {
+    if journal_load() is .Some(j) {
+        return "Incomplete transaction ${j.tx_id} from ${j.timestamp} — recovery available (never replayed automatically)"
+    }
+    "Clean — no incomplete transaction"
+}
+
+pub fn snapshot_summary_text() -> str needs { Host } {
+    let snaps = snapshot_list()
+    if snaps.is_empty() { return "No snapshots yet" }
+    let s = snaps[0]
+    "${s.label} · ${s.timestamp} · ${s.items.len()} values"
+}

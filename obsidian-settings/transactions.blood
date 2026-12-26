@@ -1,0 +1,652 @@
+namespace obsidian_settings
+
+@derive(Default)
+pub struct TxOutcome {
+    pub status: str = "error"
+    pub tx_id: str = ""
+    pub message: str = ""
+    pub changes: Vec<CommitChange> = []
+    pub verified: bool = false
+    pub conflict_ids: str = ""
+}
+
+pub fn expand_home_path(path: str) -> str needs { Host } {
+    if path.starts_with("~/") {
+        return "${home_dir()}/${path[2..]}"
+    }
+    path.clone()
+}
+
+fn wallpaper_item_value(uri: str) -> str needs { Host } {
+    let home = home_dir()
+    let u = uri.trim()
+    if u.starts_with("file://") {
+        let p = u[7..]
+        let hp = "${home}/"
+        if p.starts_with(hp) { return "~/${p[hp.len()..]}" }
+        return p.clone()
+    }
+    u.clone()
+}
+
+pub fn current_value_for_id(ext_schema: str, tp: str, id: str) -> Option<(str, bool)> needs { Host } {
+    if id.starts_with("shortcut:") {
+        let list = list_shortcuts(ext_schema, tp)
+        if find_shortcut(list, id) is .Some(info) {
+            let view = shortcut_view(info)
+            return .Some((view.value, view.was_set))
+        }
+        return .None
+    }
+    if find_setting(ext_schema, tp, id) is .Some(d) {
+        if d.backend == "readout" || d.backend == "action" || d.backend == "link" { return .None }
+        if d.backend == "powerprofile" {
+            let active = parse_kv(power_info(), "active")
+            if active.is_empty() { return .None }
+            return .Some((active, true))
+        }
+        if d.backend == "wallpaper" {
+            let v = wallpaper_value()
+            if v == "Unavailable" { return .Some(("", false)) }
+            return .Some((v, gs_user_set(BG_SCHEMA, "picture-uri-dark", "")))
+        }
+        if d.schema.is_empty() || d.key.is_empty() { return .None }
+        if d.schema == TERM_SCHEMA && d.path.is_empty() { return .None }
+        return .Some(read_typed_value(d.schema, d.key, d.path))
+    }
+    .None
+}
+
+pub fn stage_pending_change(mut st: State, id: str, proposed: str, base: str, base_was_set: bool, reassigned: bool) needs { Host } {
+    let pid = id.clone()
+    let pproposed = proposed.clone()
+    let pbase = base.clone()
+    let idx: Option<u64> = .None
+    for i in 0..st.pending.len() {
+        if st.pending[i].id == id { idx = .Some(i); break }
+    }
+    if proposed == base && !reassigned {
+        if idx is .Some(i) {
+            let kept: Vec<PendingChange> = []
+            for j in 0..st.pending.len() {
+                if j != i { kept.push(st.pending[j].clone()) }
+            }
+            st.pending = kept
+        }
+    } else if idx is .Some(i) {
+        st.pending[i] = PendingChange { id: pid, proposed: pproposed, base: pbase, base_was_set, reassigned }
+    } else {
+        st.pending.push(PendingChange { id: pid, proposed: pproposed, base: pbase, base_was_set, reassigned })
+    }
+    st.last_verified = []
+}
+
+pub fn remove_pending_change(mut st: State, id: str) {
+    let kept: Vec<PendingChange> = []
+    for i in 0..st.pending.len() {
+        if st.pending[i].id != id { kept.push(st.pending[i].clone()) }
+    }
+    st.pending = kept
+    st.last_verified = []
+}
+
+fn expand_shortcut_pending(st: State, pc: PendingChange) -> Result<Vec<Op>, str> needs { Host } {
+    let list = list_shortcuts(st.ext_schema, st.tp)
+    let info = find_shortcut(list, pc.id) ?? return .Err("Shortcut is no longer discovered: ${pc.id}")
+    if info.protected { return .Err("Protected shortcut: ${info.protected_reason}") }
+    if info.id.starts_with("shortcut:custom:") {
+        let paths = gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "")
+        if !paths.contains(info.path) { return .Err("Custom shortcut no longer exists: ${info.title}") }
+    }
+    let raw_accels = parse_value_lines(pc.proposed)
+    if info.type_name != "as" && raw_accels.len() > 1 {
+        return .Err("This shortcut accepts a single accelerator")
+    }
+    let canon: Vec<str> = []
+    for a in raw_accels {
+        let c = canonical_accel(a) ?? return .Err("Invalid accelerator: ${a}")
+        if canon.contains(c) { return .Err("Duplicate accelerator: ${c}") }
+        canon.push(c)
+    }
+    let views = shortcut_views(st.ext_schema, st.tp)
+    let effective = views_with_pending(views, st.pending)
+    for c in canon {
+        if conflict_for(effective, pc.id, c) is .Some(other) {
+            return .Err("Shortcut conflict: ${c} is already used by ${other.info.title}")
+        }
+    }
+    let value = if info.type_name == "as" {
+        std.text.join(canon, "\n")
+    } else if canon.len() > 0 {
+        canon[0].clone()
+    } else {
+        "".clone()
+    }
+    let ops: Vec<Op> = []
+    ops.push(Op {
+        id: info.id.clone(), title: info.title.clone(), scope: info.scope.clone(),
+        backend: "gsettings".clone(), schema: info.schema.clone(), key: info.key.clone(),
+        path: info.path.clone(), value, action: "set".clone(), before: "".clone(), before_was_set: true,
+    })
+    .Ok(ops)
+}
+
+fn derived_workspace_ops(st: State, current_count: i64, new_count: i64) -> Result<Vec<Op>, str> needs { Host } {
+    let ops: Vec<Op> = []
+    if new_count <= current_count || new_count <= 5 { return .Ok(ops) }
+    let views = shortcut_views(st.ext_schema, st.tp)
+    let effective = views_with_pending(views, st.pending)
+    let idx = 6i64
+    while idx <= new_count {
+        let n = std.text.show(idx)
+        let switch_key = "switch-to-workspace-${n}"
+        let move_key = "move-to-workspace-${n}"
+        let switch_accel = "<Super>${n}"
+        let move_accel = "<Super><Shift>${n}"
+        let k_i = 0u64
+        while k_i < 2u64 {
+            let key = if k_i == 0u64 { switch_key.clone() } else { move_key.clone() }
+            let accel = if k_i == 0u64 { switch_accel.clone() } else { move_accel.clone() }
+            k_i += 1u64
+            if !schema_keys_contains(WM_SCHEMA, key.clone()) {
+                return .Err("GNOME window-manager schema has no key ${key}")
+            }
+            let cur = gs_get_strv(WM_SCHEMA, key.clone(), "")
+            let cur_nonempty: Vec<str> = []
+            for x in cur { if !x.trim().is_empty() { cur_nonempty.push(x.clone()) } }
+            if !cur_nonempty.is_empty() {
+                let wanted = (canonical_accel(accel) ?? accel).clone()
+                let matches = cur_nonempty.len() == 1
+                if matches {
+                    let have = (canonical_accel(cur_nonempty[0]) ?? cur_nonempty[0].clone()).clone()
+                    matches = have == wanted
+                }
+                if !matches {
+                    return .Err("${key} already has binding '${std.text.join(cur_nonempty, ", ")}'; refusing to overwrite it. Resolve it in Shortcuts first.")
+                }
+                continue
+            }
+            let wanted = (canonical_accel(accel) ?? accel).clone()
+            let id = "shortcut:wm:${key}"
+            if conflict_for(effective.clone(), id.clone(), wanted.clone()) is .Some(other) {
+                return .Err("Workspace shortcut ${wanted} for ${key} conflicts with ${other.info.title}. Resolve or clear that shortcut first.")
+            }
+            ops.push(Op {
+                id, title: known_title("wm", key.clone()), scope: "Global".clone(), backend: "gsettings".clone(),
+                schema: WM_SCHEMA.clone(), key: key.clone(), path: "".clone(), value: wanted.clone(),
+                action: "set".clone(), before: "".clone(), before_was_set: false,
+            })
+        }
+        idx += 1i64
+    }
+    .Ok(ops)
+}
+
+pub fn expand_pending_one(st: State, pc: PendingChange) -> Result<Vec<Op>, str> needs { Host } {
+    if pc.id.starts_with("shortcut:") {
+        return expand_shortcut_pending(st, pc)
+    }
+    let d = find_setting(st.ext_schema, st.tp, pc.id) ?? return .Err("Unknown setting: ${pc.id}")
+    if d.kind == "readout" || d.kind == "action" || d.kind == "link" || d.backend == "readout" || d.backend == "action" || d.backend == "link" {
+        return .Err("Not editable: ${d.title}")
+    }
+    if !resolve_writable(d) {
+        return .Err("Not writable: ${d.title}")
+    }
+    if d.backend == "wallpaper" {
+        let value = pc.proposed.trim()
+        let path = expand_home_path(value)
+        if !fs_exists(path) { return .Err("Wallpaper file not found: ${value}") }
+        let uri = wallpaper_uri(value)
+        let resolved = wallpaper_item_value(uri)
+        let wops: Vec<Op> = []
+        wops.push(Op {
+            id: "appearance.wallpaper".clone(), title: d.title.clone(), scope: d.apply_scope.clone(), backend: "gsettings".clone(),
+            schema: BG_SCHEMA.clone(), key: "picture-uri-dark".clone(), path: "".clone(), value: resolved.clone(),
+            action: "set".clone(), before: "".clone(), before_was_set: true,
+        })
+        wops.push(Op {
+            id: "appearance.wallpaper_light".clone(), title: "Wallpaper (light variant)".clone(), scope: d.apply_scope.clone(), backend: "gsettings".clone(),
+            schema: BG_SCHEMA.clone(), key: "picture-uri".clone(), path: "".clone(), value: resolved,
+            action: "set".clone(), before: "".clone(), before_was_set: true,
+        })
+        return .Ok(wops)
+    }
+    let value = validate_edit(d, pc.proposed) ?? return .Err("Invalid value for ${d.title}")
+    let ops: Vec<Op> = []
+    if d.backend == "powerprofile" {
+        ops.push(Op {
+            id: d.id.clone(), title: d.title.clone(), scope: d.apply_scope.clone(), backend: "powerprofile".clone(),
+            schema: "", key: "", path: "", value, action: "set".clone(), before: "", before_was_set: true,
+        })
+        return .Ok(ops)
+    }
+    if d.backend == "workspace_count" {
+        if gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "") == "true" {
+            return .Err("Dynamic workspaces are enabled; turn Dynamic workspaces off before changing the fixed workspace count.")
+        }
+        let cur_s = gs_get_or(WMPREF_SCHEMA, "num-workspaces", "")
+        let cur = std.num.parse_i64(cur_s.trim()) catch { _ => 5i64 }
+        let new_n = std.num.parse_i64(value) catch { _ => return .Err("Invalid workspace count") }
+        ops.push(Op {
+            id: d.id.clone(), title: d.title.clone(), scope: d.apply_scope.clone(), backend: "workspace_count".clone(),
+            schema: d.schema.clone(), key: d.key.clone(), path: d.path.clone(), value, action: "set".clone(),
+            before: "", before_was_set: true,
+        })
+        let derived = derived_workspace_ops(st, cur, new_n)?
+        for o in derived { ops.push(o.clone()) }
+        return .Ok(ops)
+    }
+    ops.push(Op {
+        id: d.id.clone(), title: d.title.clone(), scope: d.apply_scope.clone(), backend: "gsettings".clone(),
+        schema: d.schema.clone(), key: d.key.clone(), path: d.path.clone(), value, action: "set".clone(),
+        before: "", before_was_set: true,
+    })
+    .Ok(ops)
+}
+
+pub fn expand_pending_all(st: State) -> Result<Vec<Op>, str> needs { Host } {
+    let ops: Vec<Op> = []
+    for pc in st.pending {
+        let part = expand_pending_one(st, pc)?
+        for o in part { ops.push(o.clone()) }
+    }
+    .Ok(ops)
+}
+
+pub fn pending_conflict_lines(st: State) -> Vec<str> needs { Host } {
+    let out: Vec<str> = []
+    for pc in st.pending {
+        if current_value_for_id(st.ext_schema, st.tp, pc.id) is .Some(cur) {
+            if cur.0 != pc.base {
+                out.push("${pc.id}\t${pc.base}\t${cur.0}")
+            }
+        }
+    }
+    out
+}
+
+fn op_is_wallpaper(op: Op) -> bool {
+    op.id == "appearance.wallpaper" || op.id == "appearance.wallpaper_light" ||
+        (op.schema == BG_SCHEMA && (op.key == "picture-uri-dark" || op.key == "picture-uri"))
+}
+
+fn capture_before(move op: Op) -> Op needs { Host } {
+    if op.backend == "powerprofile" {
+        op.before = parse_kv(power_info(), "active")
+        op.before_was_set = true
+        return op
+    }
+    let (v, was) = read_typed_value(op.schema, op.key, op.path)
+    if op_is_wallpaper(op) {
+        op.before = wallpaper_item_value(v)
+    } else {
+        op.before = v
+    }
+    op.before_was_set = was
+    op
+}
+
+fn preflight_op(op: Op) -> bool needs { Host } {
+    if op.backend == "powerprofile" {
+        let avail = power_available()
+        return avail.contains(op.value) && power_available().len() > 0
+    }
+    if op.backend != "gsettings" && op.backend != "workspace_count" { return false }
+    if op.schema.is_empty() || op.key.is_empty() { return false }
+    if !schema_present(op.schema) { return false }
+    if op.schema == TERM_SCHEMA && op.path.is_empty() { return false }
+    let meta = key_meta_parse(key_meta(op.schema, op.key))
+    if meta.type_name.is_empty() { return false }
+    if !gs_writable(op.schema, op.key, op.path) { return false }
+    if op.action == "reset" { return true }
+    if op_is_wallpaper(op) {
+        let p = expand_home_path(op.value)
+        return fs_exists(p)
+    }
+    if op.value.len() > 2048 { return false }
+    true
+}
+
+fn apply_op_value(op: Op) -> bool needs { Host } {
+    if op.backend == "powerprofile" {
+        return power_set(op.value)
+    }
+    if op.schema.is_empty() || op.key.is_empty() || !schema_present(op.schema) { return false }
+    if op.schema == TERM_SCHEMA && op.path.is_empty() { return false }
+    if !gs_writable(op.schema, op.key, op.path) { return false }
+    if op.action == "reset" {
+        return gs_reset(op.schema, op.key, op.path)
+    }
+    let meta = key_meta_parse(key_meta(op.schema, op.key))
+    if meta.type_name.is_empty() { return false }
+    if meta.type_name == "as" {
+        let accels = parse_value_lines(op.value)
+        return gs_set_strv(op.schema, op.key, op.path, accels)
+    }
+    if op_is_wallpaper(op) {
+        return gs_set(op.schema, op.key, op.path, wallpaper_uri(op.value))
+    }
+    gs_set(op.schema, op.key, op.path, op.value)
+}
+
+fn op_expected_equal(op: Op, actual: str) -> bool {
+    if op_is_wallpaper(op) {
+        return actual == op.value
+    }
+    if op.backend == "powerprofile" {
+        return actual == op.value
+    }
+    actual == op.value
+}
+
+fn op_current_value(op: Op) -> (str, bool) needs { Host } {
+    if op.backend == "powerprofile" {
+        return (parse_kv(power_info(), "active"), true)
+    }
+    let (v, was) = read_typed_value(op.schema, op.key, op.path)
+    if op_is_wallpaper(op) {
+        return (wallpaper_item_value(v), was)
+    }
+    (v, was)
+}
+
+fn verify_op(op: Op) -> bool needs { Host } {
+    if op.backend == "powerprofile" {
+        return parse_kv(power_info(), "active") == op.value
+    }
+    if op.schema.is_empty() || !schema_present(op.schema) { return false }
+    if op.action == "reset" {
+        return !gs_user_set(op.schema, op.key, op.path)
+    }
+    let (actual, _) = op_current_value(op)
+    op_expected_equal(op, actual)
+}
+
+fn restore_op_before(op: Op) -> bool needs { Host } {
+    if op.backend == "powerprofile" {
+        if op.before.is_empty() { return true }
+        return power_set(op.before)
+    }
+    if op.schema.is_empty() || !schema_present(op.schema) { return false }
+    if !gs_writable(op.schema, op.key, op.path) { return false }
+    if !op.before_was_set {
+        return gs_reset(op.schema, op.key, op.path)
+    }
+    let meta = key_meta_parse(key_meta(op.schema, op.key))
+    if meta.type_name == "as" {
+        return gs_set_strv(op.schema, op.key, op.path, parse_value_lines(op.before))
+    }
+    if op_is_wallpaper(op) {
+        return gs_set(op.schema, op.key, op.path, wallpaper_uri(op.before))
+    }
+    gs_set(op.schema, op.key, op.path, op.before)
+}
+
+fn verify_restored_before(op: Op) -> bool needs { Host } {
+    if op.backend == "powerprofile" {
+        if op.before.is_empty() { return true }
+        return parse_kv(power_info(), "active") == op.before
+    }
+    if op.schema.is_empty() || !schema_present(op.schema) { return false }
+    if !op.before_was_set {
+        return !gs_user_set(op.schema, op.key, op.path)
+    }
+    let (actual, _) = op_current_value(op)
+    op_expected_equal(op, actual)
+}
+
+fn before_item_for(op: Op) -> SnapItem {
+    SnapItem {
+        id: op.id.clone(), title: op.title.clone(), scope: op.scope.clone(),
+        backend: op.backend.clone(), schema: op.schema.clone(), key: op.key.clone(),
+        path: op.path.clone(), value: op.before.clone(), was_set: op.before_was_set,
+    }
+}
+
+fn after_item_for(op: Op) -> SnapItem needs { Host } {
+    let (v, was) = op_current_value(op)
+    SnapItem {
+        id: op.id.clone(), title: op.title.clone(), scope: op.scope.clone(),
+        backend: op.backend.clone(), schema: op.schema.clone(), key: op.key.clone(),
+        path: op.path.clone(), value: v, was_set: was,
+    }
+}
+
+fn unique_ids(ops: Vec<Op>) -> Vec<str> {
+    let out: Vec<str> = []
+    for op in ops {
+        if !out.contains(op.id) { out.push(op.id.clone()) }
+    }
+    out
+}
+
+fn write_commit(kind: str, label: str, status: str, message: str, tx_id: str, snapshot_id: str, changes: Vec<CommitChange>) -> bool needs { Host } {
+    let rec = CommitRecord {
+        version: 1,
+        id: tx_id.clone(),
+        timestamp: now_text(),
+        kind: kind.clone(),
+        status: status.clone(),
+        label: label.clone(),
+        snapshot_id: snapshot_id.clone(),
+        message: message.clone(),
+        created_ms: now_ms(),
+        changes: changes.clone(),
+    }
+    commit_write(rec)
+}
+
+fn rollback_ops(ops: Vec<Op>, applied_count: u64) -> bool needs { Host } {
+    let ok = true
+    let i = applied_count
+    while i > 0u64 {
+        i -= 1u64
+        let op = ops[i]
+        if !restore_op_before(op) { ok = false }
+        if !verify_restored_before(op) { ok = false }
+    }
+    ok
+}
+
+pub fn apply_ops(mut st: State, ops_in: Vec<Op>, kind: str, label: str) -> TxOutcome needs { Host } {
+    let out = TxOutcome {}
+    if ops_in.len() == 0 {
+        out.status = "noop".clone()
+        out.message = "No changes to apply".clone()
+        return out
+    }
+    if !ensure_dirs() {
+        out.status = "error".clone()
+        out.message = "Cannot create the local configuration folder under the XDG data directory".clone()
+        return out
+    }
+    // Re-read before-state and preflight immediately before the first write.
+    let ops: Vec<Op> = []
+    for raw in ops_in {
+        let owned = raw.clone()
+        let op = capture_before(move owned)
+        if !preflight_op(op) {
+            out.status = "error".clone()
+            out.message = "Preflight failed for ${op.title}: key is not present or writable, or the proposed value is not supported".clone()
+            return out
+        }
+        ops.push(op)
+    }
+    let tx_id = gen_id("tx")
+    let snapshot_id = gen_id("snap")
+    let timestamp = now_text()
+    let before_items: Vec<SnapItem> = []
+    for op in ops { before_items.push(before_item_for(op)) }
+    let snap = Snapshot {
+        version: 1, id: snapshot_id.clone(), label: "Before ${label}".clone(), timestamp: timestamp.clone(),
+        kind: "transaction".clone(), note: "Automatic rollback snapshot for ${tx_id}".clone(), pinned: false,
+        app_version: APP_VERSION.clone(), rice_revision: st.repo_revision.clone(), created_ms: now_ms(), items: before_items.clone(),
+    }
+    if !snapshot_write(snap) {
+        out.status = "error".clone()
+        out.message = "Cannot write transaction snapshot; no changes were made".clone()
+        return out
+    }
+    let journal = Journal { version: 1, tx_id: tx_id.clone(), timestamp: timestamp.clone(), state: "applying".clone(), items: before_items.clone() }
+    if !journal_write(journal) {
+        out.status = "error".clone()
+        out.message = "Cannot write recovery journal; no changes were made".clone()
+        return out
+    }
+    let applied = 0u64
+    let failed = false
+    let fail_reason = ""
+    for i in 0..ops.len() {
+        if !apply_op_value(ops[i]) {
+            failed = true
+            fail_reason = "Write failed for ${ops[i].title}".clone()
+            break
+        }
+        applied += 1u64
+    }
+    if !failed {
+        for i in 0..ops.len() {
+            if !verify_op(ops[i]) {
+                failed = true
+                fail_reason = "Read-back verification failed for ${ops[i].title}".clone()
+                break
+            }
+        }
+    }
+    if failed {
+        let rolled = rollback_ops(ops, applied)
+        let changes: Vec<CommitChange> = []
+        for op in ops {
+            let after_item = before_item_for(op)
+            after_item.value = op.value.clone()
+            after_item.was_set = op.action != "reset"
+            changes.push(CommitChange { id: op.id.clone(), title: op.title.clone(), scope: op.scope.clone(), before: before_item_for(op), after: after_item })
+        }
+        if rolled {
+            let _ = journal_clear()
+            let _ = write_commit(kind, label, "rolledback", fail_reason.clone(), tx_id.clone(), snapshot_id.clone(), changes.clone());
+            out.status = "rolledback".clone()
+            out.tx_id = tx_id
+            out.message = "${fail_reason}. All applied operations were rolled back and verified.".clone()
+            out.changes = changes
+        } else {
+            let j = Journal { version: 1, tx_id: tx_id.clone(), timestamp: now_text(), state: "recovery_required".clone(), items: before_items }
+            let _ = journal_write(j);
+            let _ = write_commit(kind, label, "recovery_required", "${fail_reason}. Rollback could not be verified.".clone(), tx_id.clone(), snapshot_id.clone(), changes.clone());
+            out.status = "recovery_required".clone()
+            out.tx_id = tx_id
+            out.message = "${fail_reason}. Rollback could not be verified — RecoveryRequired. Use Backup → Recover interrupted transaction to restore the recorded before-state.".clone()
+            out.changes = changes
+        }
+        return out
+    }
+    // Committed and verified.
+    let _ = journal_clear()
+    let changes: Vec<CommitChange> = []
+    for op in ops {
+        changes.push(CommitChange { id: op.id.clone(), title: op.title.clone(), scope: op.scope.clone(), before: before_item_for(op), after: after_item_for(op) })
+    }
+    let msg = "Applied and verified ${changes.len()} change(s).".clone()
+    for ch in changes {
+        if ch.id == "workspaces.count" {
+            if ch.after.value != ch.before.value {
+                let old_n = std.num.parse_i64(ch.before.value.trim()) catch { _ => 0i64 }
+                let new_n = std.num.parse_i64(ch.after.value.trim()) catch { _ => 0i64 }
+                if new_n < old_n {
+                    msg.push(" Workspace count reduced; GNOME may relocate windows from removed workspaces — this app never closes windows.")
+                }
+            }
+        }
+    }
+    let _ = write_commit(kind, label, "committed", msg.clone(), tx_id.clone(), snapshot_id, changes.clone());
+    let _ = prune_snapshots();
+    st.last_commit_id = tx_id.clone()
+    st.last_verified = unique_ids(ops)
+    out.status = "committed".clone()
+    out.tx_id = tx_id
+    out.message = msg
+    out.changes = changes
+    out.verified = true
+    out
+}
+
+fn ops_from_commit_before(changes: Vec<CommitChange>) -> Vec<Op> {
+    let ops: Vec<Op> = []
+    for ch in changes {
+        let b = ch.before
+        let action = if b.was_set { "set".clone() } else { "reset".clone() }
+        ops.push(Op {
+            id: ch.id.clone(), title: ch.title.clone(), scope: ch.scope.clone(),
+            backend: b.backend.clone(), schema: b.schema.clone(), key: b.key.clone(), path: b.path.clone(),
+            value: b.value.clone(), action, before: "".clone(), before_was_set: true,
+        })
+    }
+    ops
+}
+
+pub fn undo_pending_conflicts(commit: CommitRecord) -> Vec<str> needs { Host } {
+    let conflicts: Vec<str> = []
+    for ch in commit.changes {
+        let current: Option<(str, bool)> = if ch.after.backend == "powerprofile" {
+            let a = parse_kv(power_info(), "active")
+            if a.is_empty() { .None } else { .Some((a, true)) }
+        } else if ch.after.schema.is_empty() || !schema_present(ch.after.schema) {
+            .None
+        } else {
+            let (v, was) = read_typed_value(ch.after.schema, ch.after.key, ch.after.path)
+            let vv = if ch.after.schema == BG_SCHEMA && (ch.after.key == "picture-uri-dark" || ch.after.key == "picture-uri") { wallpaper_item_value(v) } else { v }
+            .Some((vv, was))
+        }
+        let mismatch = if current is .Some(cur) {
+            cur.0 != ch.after.value || cur.1 != ch.after.was_set
+        } else {
+            true
+        }
+        if mismatch {
+            let cur_text = if current is .Some(cur) { cur.0 } else { "unavailable".clone() }
+            conflicts.push("${ch.id}\t${ch.title}\t${ch.after.value}\t${cur_text}")
+        }
+    }
+    conflicts
+}
+
+pub fn undo_last(mut st: State, force: bool) -> TxOutcome needs { Host } {
+    let out = TxOutcome {}
+    let commit = latest_commit() ?? {
+        out.status = "error".clone()
+        out.message = "No committed transaction to undo".clone()
+        return out
+    }
+    let conflicts = undo_pending_conflicts(commit.clone())
+    if conflicts.len() > 0 && !force {
+        out.status = "conflict".clone()
+        out.message = "External changes were detected; no values were overwritten".clone()
+        out.conflict_ids = std.text.join(conflicts, "\n")
+        return out
+    }
+    let changes = commit.changes
+    let ops = ops_from_commit_before(changes)
+    // For force undo, skip conflict check but still go through transaction machinery.
+    let label = "Undo ${commit.id}".clone()
+    let outcome = apply_ops(mut st, ops, "undo", label)
+    if outcome.status == "committed" {
+        // Explicitly record an undo message already in commit record; nothing extra.
+        st.last_commit_id = outcome.tx_id.clone()
+    }
+    outcome
+}
+
+pub fn history_text() -> str needs { Host } {
+    let text = ""
+    let list = commit_list()
+    if list.is_empty() { return "No transactions recorded yet." }
+    for c in list {
+        let ids: Vec<str> = []
+        for ch in c.changes { if !ids.contains(ch.id) { ids.push(ch.id.clone()) } }
+        line_push(mut text, "${c.timestamp}  ${c.kind}  ${c.status}  ${c.id}  ${c.label}")
+        line_push(mut text, "  changed: ${std.text.join(ids, ", ")}")
+        if !c.message.is_empty() { line_push(mut text, "  note: ${c.message}") }
+    }
+    text
+}

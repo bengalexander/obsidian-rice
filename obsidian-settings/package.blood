@@ -1,0 +1,9 @@
+Package {
+    name: "obsidian_settings"
+    version: "0.1.0"
+    entry: "obsidian_settings.main"
+    toolchain: "0.0.23"
+    ffi: Ffi {
+        symbols: ["obs_*"]
+    }
+}

@@ -1,0 +1,445 @@
+namespace obsidian_settings
+
+const IFACE_SCHEMA: str = "org.gnome.desktop.interface"
+const WM_SCHEMA: str = "org.gnome.desktop.wm.keybindings"
+const WMPREF_SCHEMA: str = "org.gnome.desktop.wm.preferences"
+const SHELL_SCHEMA: str = "org.gnome.shell.keybindings"
+const MUTTER_SCHEMA: str = "org.gnome.mutter"
+const TERM_SCHEMA: str = "org.gnome.Terminal.Legacy.Profile"
+const TERM_LIST_SCHEMA: str = "org.gnome.Terminal.ProfilesList"
+const MEDIA_SCHEMA: str = "org.gnome.settings-daemon.plugins.media-keys"
+const BG_SCHEMA: str = "org.gnome.desktop.background"
+
+pub fn terminal_profile_id() -> str needs { Host } {
+    if !schema_present(TERM_LIST_SCHEMA) { return "" }
+    gs_get_or(TERM_LIST_SCHEMA, "default", "").trim()
+}
+
+pub fn terminal_profile_path() -> str needs { Host } {
+    let id = terminal_profile_id()
+    if id.is_empty() { return "" }
+    "/org/gnome/terminal/legacy/profiles:/:${id}/"
+}
+
+fn desc(id: str, page: str, kind: str, title: str, description: str, scope: str, schema: str, key: str, path: str, backend: str, min: i64, max: i64, step: i64, options: str, unit: str, synonyms: str) -> SettingDesc {
+    SettingDesc {
+        id: id.clone(), page: page.clone(), kind: kind.clone(), title: title.clone(), description: description.clone(),
+        min, max, step, options: options.clone(), unit: unit.clone(),
+        apply_scope: scope.clone(), schema: schema.clone(), key: key.clone(), path: path.clone(), backend: backend.clone(), synonyms: synonyms.clone(),
+    }
+}
+
+fn gs_desc(id: str, page: str, kind: str, title: str, description: str, scope: str, schema: str, key: str, min: i64, max: i64, step: i64, options: str, unit: str, synonyms: str) -> SettingDesc {
+    desc(id, page, kind, title, description, scope, schema, key, "", "gsettings", min, max, step, options, unit, synonyms)
+}
+
+fn ext_desc(id: str, page: str, kind: str, title: str, description: str, scope: str, ext_schema: str, key: str, min: i64, max: i64, step: i64, options: str, unit: str, synonyms: str) -> SettingDesc {
+    if ext_schema.is_empty() {
+        return desc(id, page, "readout", title, "Unavailable — the Obsidian extension settings schema was not discovered.", "Unavailable", "", "", "", "readout", 0, 0, 0, "", "", synonyms)
+    }
+    desc(id, page, kind, title, description, scope, ext_schema, key, "", "gsettings", min, max, step, options, unit, synonyms)
+}
+
+fn term_desc(id: str, kind: str, title: str, description: str, tp: str, key: str, min: i64, max: i64, step: i64, options: str, unit: str, synonyms: str) -> SettingDesc {
+    if tp.is_empty() {
+        return desc(id, "Terminal", "readout", title, "Unavailable — the GNOME Terminal default profile was not discovered.", "Unavailable", "", "", "", "readout", 0, 0, 0, "", "", synonyms)
+    }
+    desc(id, "Terminal", kind, title, description, "New terminals", TERM_SCHEMA, key, tp, "gsettings", min, max, step, options, unit, synonyms)
+}
+
+fn readout_desc(id: str, page: str, title: str, description: str, synonyms: str) -> SettingDesc {
+    desc(id, page, "readout", title, description, "Read-only", "", "", "", "readout", 0, 0, 0, "", "", synonyms)
+}
+
+fn action_desc(id: str, page: str, title: str, description: str, synonyms: str) -> SettingDesc {
+    desc(id, page, "action", title, description, "Action", "", "", "", "action", 0, 0, 0, "", "", synonyms)
+}
+
+fn link_desc(id: str, page: str, title: str, description: str, synonyms: str) -> SettingDesc {
+    desc(id, page, "link", title, description, "Link", "", "", "", "link", 0, 0, 0, "", "", synonyms)
+}
+
+pub fn all_settings(ext_schema: str, tp: str) -> Vec<SettingDesc> needs { Host } {
+    let v: Vec<SettingDesc> = []
+
+    // ---- Appearance ----------------------------------------------------
+    v.push(desc("appearance.wallpaper", "Appearance", "wallpaper", "Wallpaper",
+        "Desktop wallpaper. Importing copies a validated local image into the app's managed asset folder under ~/.local/share/backgrounds/obsidian-rice and applies it to the desktop background (live). The lock screen and GDM greeter use their own Obsidian extensions, not this key.",
+        "Live", BG_SCHEMA, "picture-uri-dark", "", "wallpaper", 0, 0, 0, "", "", "background image picture desktop"))
+    v.push(gs_desc("appearance.color_scheme", "Appearance", "enum", "Colour scheme",
+        "GNOME interface colour scheme. Obsidian's baseline is prefer-dark; switching to default or prefer-light changes native controls immediately.",
+        "Live", IFACE_SCHEMA, "color-scheme", 0, 0, 0, "prefer-dark,default,prefer-light", "", "dark light theme mode"))
+    v.push(gs_desc("appearance.clock_format", "Appearance", "enum", "Clock format",
+        "12-hour or 24-hour clock used by the top bar, Dynamic Island, lock screen and GDM greeter.",
+        "Live", IFACE_SCHEMA, "clock-format", 0, 0, 0, "12h,24h", "", "time 12 24 hour clock"))
+    v.push(gs_desc("appearance.ui_font", "Appearance", "font", "Interface font",
+        "Font used by GNOME interface surfaces. Obsidian baseline: Inter 11. Native text-scaling factor is preserved separately.",
+        "Live", IFACE_SCHEMA, "font-name", 0, 0, 0, "", "", "font typography interface"))
+    v.push(gs_desc("appearance.mono_font", "Appearance", "font", "Monospace font",
+        "Monospace font used by code and terminal-default surfaces. Obsidian baseline: JetBrains Mono 11.",
+        "Live", IFACE_SCHEMA, "monospace-font-name", 0, 0, 0, "", "", "mono font typography terminal"))
+    v.push(gs_desc("appearance.animations", "Appearance", "bool", "System animations",
+        "GNOME global animation switch. When disabled, the Obsidian dashboard and media overlay also skip animations even if their own animation setting is on.",
+        "Live", IFACE_SCHEMA, "enable-animations", 0, 0, 0, "", "", "motion reduced animation"))
+    v.push(readout_desc("appearance.text_scaling", "Appearance", "Text scaling",
+        "Native GNOME accessibility text scaling factor. Shown for reference and preserved untouched by this app.", "accessibility scale font size"))
+    v.push(readout_desc("appearance.theme", "Appearance", "Theme / palette",
+        "Palette tokens are defined in the deployed extension stylesheet (obsidian@local.whale/stylesheet.css). The running extension has no token override key or CSS loader, and GNOME Shell cannot be safely restarted under Wayland; palette editing is therefore unavailable in this version rather than inventing a second token system.",
+        "palette color theme obsidian dark"))
+    v.push(readout_desc("appearance.window_chrome", "Appearance", "Window opacity / blur",
+        "Universal window opacity and blur are not exposed by GNOME on Wayland; themed surfaces use fixed stylesheet values. Not available.", "opacity blur transparent windows"))
+    v.push(readout_desc("appearance.lock_screen", "Appearance", "Lock screen & GDM",
+        "Lock-screen styling and wallpaper are owned by the obsidian-lock extension (local user extension) and the obsidian-gdm extension (system GDM greeter). They are intentionally read-only here so authentication and sign-in presentation stay unchanged.",
+        "lock screen gdm greeter wallpaper"))
+
+    // ---- Status bar ----------------------------------------------------
+    v.push(ext_desc("statusbar.panel_enabled", "Status bar", "bool", "Obsidian panel islands",
+        "Enable the separated Obsidian panel islands (workspace pills, centre clock, compact status cluster). The extension reads this key when enabled, so a change takes effect after extension reload or next login; no Shell restart is attempted.",
+        "Next login / extension reload", ext_schema, "panel-enabled", 0, 0, 0, "", "", "panel top bar islands status bar clock"))
+    v.push(gs_desc("statusbar.clock_show_date", "Status bar", "bool", "Show date in clock area",
+        "Show the date alongside the clock in GNOME's clock area.", "Live", IFACE_SCHEMA, "clock-show-date", 0, 0, 0, "", "", "clock date calendar"))
+    v.push(gs_desc("statusbar.clock_show_seconds", "Status bar", "bool", "Show seconds",
+        "Display seconds in the GNOME clock.", "Live", IFACE_SCHEMA, "clock-show-seconds", 0, 0, 0, "", "", "clock seconds time"))
+    v.push(gs_desc("statusbar.clock_show_weekday", "Status bar", "bool", "Show weekday",
+        "Display the weekday in the GNOME clock/date area.", "Live", IFACE_SCHEMA, "clock-show-weekday", 0, 0, 0, "", "", "clock weekday date"))
+    v.push(readout_desc("statusbar.layout", "Status bar", "Layout",
+        "Three separated islands (left workspace pills, centre Dynamic Island clock, right compact status cluster) are the fixed Obsidian baseline. Alternate layouts are not implemented by the deployed extension.", "layout separated floating full width"))
+    v.push(readout_desc("statusbar.geometry", "Status bar", "Island geometry",
+        "Spacing, margins, height, radius and opacity are fixed in the extension stylesheet. The deployed extension has no schema keys for these values; they are shown as unavailable rather than editable without effect.", "spacing margin height radius opacity"))
+    v.push(readout_desc("statusbar.indicators", "Status bar", "Status indicators",
+        "The right island shows network, volume, battery and Caffeine indicators from native services. Indicator selection and reordering are not configurable in the deployed extension.", "network volume battery bluetooth wifi icons indicators"))
+
+    // ---- Dashboard -----------------------------------------------------
+    v.push(ext_desc("dashboard.dashboard_enabled", "Dashboard", "bool", "Hover system dashboard",
+        "Enable the hover control centre under the right status island. The panel and dashboard are constructed when the extension is enabled; a change takes effect after extension reload or next login.",
+        "Next login / extension reload", ext_schema, "dashboard-enabled", 0, 0, 0, "", "", "dashboard hover control centre quick settings"))
+    v.push(ext_desc("dashboard.hover_delay", "Dashboard", "int", "Hover open delay",
+        "Delay before the dashboard opens after the pointer enters the right status island. Read on each hover, so this applies live.",
+        "Live", ext_schema, "hover-delay", 0, 1000, 10, "", "ms", "hover open delay timeout"))
+    v.push(ext_desc("dashboard.hide_delay", "Dashboard", "int", "Hover close delay",
+        "Grace period before the dashboard closes after the pointer leaves. Read on each leave, so this applies live.",
+        "Live", ext_schema, "hide-delay", 100, 2000, 50, "", "ms", "hover close delay timeout"))
+    v.push(ext_desc("dashboard.animation_enabled", "Dashboard", "bool", "Dashboard animations",
+        "Animate the hover dashboard and media overlay; skipped automatically when system animations are disabled.",
+        "Live", ext_schema, "animation-enabled", 0, 0, 0, "", "", "animation motion dashboard"))
+    v.push(ext_desc("dashboard.caffeine_default_on", "Dashboard", "bool", "Start with Caffeine on",
+        "Acquire the existing idle-only keep-awake inhibitor automatically when the extension enables at login. This is a preference, not the runtime state; the dashboard pill can still switch the inhibitor off for the current session. Changing it never toggles the inhibitor now.",
+        "Next login / extension reload", ext_schema, "caffeine-default-on", 0, 0, 0, "", "", "caffeine inhibitor keep awake sleep"))
+    v.push(readout_desc("dashboard.caffeine_runtime", "Dashboard", "Caffeine runtime state",
+        "Current session-wide idle inhibition observed through org.gnome.SessionManager.IsInhibited(8). GNOME SessionManager does not attribute inhibitors to one application, so this reports whether an idle inhibitor (including Obsidian Caffeine) is active, never a duplicate toggle.", "caffeine active inhibitor runtime awake"))
+    v.push(readout_desc("dashboard.caffeine_enabled", "Dashboard", "Caffeine pill visibility",
+        "The schema key caffeine-enabled exists, but the deployed extension does not consult it; the Caffeine pill is always present in the dashboard. Exposed as a read-only note instead of a misleading switch.", "caffeine pill visibility"))
+    v.push(readout_desc("dashboard.widgets", "Dashboard", "Widgets / layout",
+        "Widget set and order are fixed in the deployed extension: Wi-Fi, Bluetooth, Airplane, Caffeine, Volume, Brightness, CPU/RAM/BAT, Temperatures and Power actions. No widget ordering or visibility keys exist, so those controls are unavailable in this version. Radio and power actions are never triggered from this app.", "widgets order layout tiles wifi bluetooth airplane temperature brightness volume"))
+
+    // ---- Media ---------------------------------------------------------
+    v.push(ext_desc("media.media_enabled", "Media", "bool", "Media dashboard",
+        "Enable the Super+M MPRIS + CAVA media overlay. The overlay is constructed when the extension is enabled; a change takes effect after extension reload or next login.",
+        "Next login / extension reload", ext_schema, "media-enabled", 0, 0, 0, "", "", "media overlay spotify mpris super m"))
+    v.push(ext_desc("media.cava_enabled", "Media", "bool", "Audio visualiser",
+        "Use CAVA to render live audio spectrum bars while the media overlay is open. Read when the overlay is opened; no background CAVA process is started by this app.",
+        "Next media overlay open", ext_schema, "cava-enabled", 0, 0, 0, "", "", "cava visualiser spectrum audio"))
+    v.push(ext_desc("media.cava_bars", "Media", "int", "Spectrum bars",
+        "Number of CAVA spectrum bars rendered by the media overlay (schema range 16–64). Written to the extension's managed cava.conf next time the overlay opens.",
+        "Next media overlay open", ext_schema, "cava-bars", 16, 64, 1, "", "bars", "cava bars columns spectrum"))
+    v.push(ext_desc("media.cava_framerate", "Media", "int", "Spectrum frame rate",
+        "Target frames per second for the CAVA spectrum (schema range 15–60). Applied when the media overlay opens.",
+        "Next media overlay open", ext_schema, "cava-framerate", 15, 60, 1, "", "fps", "cava framerate fps speed"))
+    v.push(readout_desc("media.cava_status", "Media", "CAVA backend",
+        "Availability of the CAVA executable and the extension's managed cava.conf. The extension spawns CAVA only while the media overlay is visible and stops it when hidden.", "cava backend visualiser status"))
+    v.push(readout_desc("media.players", "Media", "MPRIS players",
+        "MPRIS media players currently present on the session bus. Settings changes here never pause, stop or restart playback.", "mpris players spotify media"))
+    v.push(readout_desc("media.preferred_player", "Media", "Preferred player",
+        "Super+S targets Spotify; the media overlay observes all MPRIS players and lets you cycle sources with its source button. Player prioritisation is fixed in the deployed extension.", "spotify preferred player mpris"))
+    v.push(readout_desc("media.rendering", "Media", "Other rendering options",
+        "Bar spacing/width/radius, bar colour, smoothing/sensitivity, input source, artwork size, overlay geometry and control visibility are fixed in the deployed extension/CAVA template. Only enabled, bars and frame rate are configurable; no alternate keys are invented.", "bar colour spacing smoothing sensitivity artwork overlay"))
+
+    // ---- Terminal (actual primary: GNOME Terminal) ----------------------
+    v.push(term_desc("terminal.font", "font", "Terminal font",
+        "Font for the GNOME Terminal Obsidian profile (default JetBrains Mono 11). Applied to new terminal windows through the profile's font key.",
+        tp, "font", 0, 0, 0, "", "", "font typography terminal"))
+    v.push(term_desc("terminal.foreground", "color", "Foreground colour",
+        "Text colour for the GNOME Terminal Obsidian profile. Has effect only when Use theme colours is off.",
+        tp, "foreground-color", 0, 0, 0, "", "", "colour foreground text terminal"))
+    v.push(term_desc("terminal.background", "color", "Background colour",
+        "Background colour for the GNOME Terminal Obsidian profile. Has effect only when Use theme colours is off.",
+        tp, "background-color", 0, 0, 0, "", "", "colour background terminal"))
+    v.push(term_desc("terminal.use_theme_colors", "bool", "Use theme colours",
+        "When on, GNOME Terminal ignores the custom foreground/background colours and follows the GTK theme palette.",
+        tp, "use-theme-colors", 0, 0, 0, "", "", "theme colours terminal"))
+    v.push(term_desc("terminal.use_system_font", "bool", "Use system font",
+        "When on, GNOME Terminal ignores the profile font and uses the GNOME monospace font.",
+        tp, "use-system-font", 0, 0, 0, "", "", "font terminal system"))
+    v.push(term_desc("terminal.cursor_shape", "enum", "Cursor shape",
+        "Typing cursor shape for the GNOME Terminal Obsidian profile.",
+        tp, "cursor-shape", 0, 0, 0, "block,ibeam,underline", "", "cursor shape terminal"))
+    v.push(term_desc("terminal.cursor_blink", "enum", "Cursor blink",
+        "Cursor blink mode for the GNOME Terminal Obsidian profile.",
+        tp, "cursor-blink-mode", 0, 0, 0, "system,on,off", "", "cursor blink terminal"))
+    v.push(readout_desc("terminal.primary", "Terminal", "Primary terminal",
+        "The running rice uses GNOME Terminal with Zsh, Starship and the coloured Debian Fastfetch banner. Kitty was removed from this machine; the original Kitty config remains an optional fallback asset in the repository.",
+        "terminal gnome terminal kitty zsh starship fastfetch"))
+    v.push(readout_desc("terminal.kitty", "Terminal", "Kitty compatibility",
+        "The deployed desktop has no Kitty installation; Super+Q launches GNOME Terminal. This app manages the actual GNOME Terminal profile instead of pretending to edit Kitty, and Kitty YAML/comment editing is unavailable.", "kitty fallback terminal"))
+    v.push(readout_desc("terminal.shell", "Terminal", "Shell & prompt",
+        "Zsh, Starship and Fastfetch configuration are managed as repository assets installed into the user's config. They are reported read-only here; this app does not rewrite .zshrc or startup files wholesale, and changing the login shell is out of scope.", "zsh starship fastfetch prompt shell"))
+    v.push(readout_desc("terminal.profile", "Terminal", "GNOME Terminal profile",
+        "Active default GNOME Terminal profile id used by the Obsidian profile settings.", "terminal profile default id"))
+    v.push(readout_desc("terminal.branding", "Terminal", "Debian branding",
+        "The Debian ASCII/logo preview in this page is captured read-only from the installed Fastfetch with a bounded fixed invocation; it does not execute user-provided commands or include personal fields in diagnostics.", "debian logo ascii fastfetch branding"))
+    v.push(action_desc("terminal.open_test", "Terminal", "Open test terminal",
+        "Launch a new GNOME Terminal window using the active Obsidian profile without closing or disrupting existing terminal windows.", "terminal launch test open"))
+
+    // ---- Workspaces ----------------------------------------------------
+    v.push(desc("workspaces.count", "Workspaces", "int", "Fixed workspace count",
+        "Number of fixed GNOME workspaces (1–10). Increasing above the current count also plans Super+6…N switch/move bindings only when the accelerators are free and every affected shortcut is writable; collisions are reported in the change review. Reducing never closes windows. Has effect only when dynamic workspaces are off.",
+        "Live", WMPREF_SCHEMA, "num-workspaces", "", "workspace_count", 1, 10, 1, "", "workspaces", "workspaces count number fixed"))
+    v.push(gs_desc("workspaces.dynamic_enabled", "Workspaces", "bool", "Dynamic workspaces",
+        "Use GNOME dynamic workspaces. Obsidian's baseline is five fixed workspaces with Super+1…5 and panel workspace pills; dynamic mode may make the fixed numeric shortcuts and workspace pills inconsistent. It is never enabled automatically.",
+        "Live", MUTTER_SCHEMA, "dynamic-workspaces", 0, 0, 0, "", "", "dynamic workspaces mutter"))
+    v.push(readout_desc("workspaces.mode", "Workspaces", "Workspace mode",
+        "Current GNOME workspace mode derived from org.gnome.mutter dynamic-workspaces.", "workspace mode fixed dynamic"))
+    v.push(readout_desc("workspaces.active", "Workspaces", "Active / occupied state",
+        "Active workspace and occupied state are not exposed through stable user-level GSettings or a documented session interface; GNOME Shell's evaluation interface is deliberately not used. Unavailable.", "active workspace occupied windows"))
+    v.push(readout_desc("workspaces.names", "Workspaces", "Workspace names / rules",
+        "GNOME Shell 48 on Wayland does not expose editable workspace names or window-placement rules through the settings used by this rice; org.gnome.desktop.wm.preferences workspace-names is not read by the Shell panel/overview. No synthetic name or rule controls are shown.", "workspace names labels rules placement"))
+    v.push(readout_desc("workspaces.indicator", "Workspaces", "Panel workspace pills",
+        "The Obsidian panel builds its pills from Mutter's workspace manager and the fixed workspace count; it does not show custom names. Changes to count are reflected by the panel and shortcut service live.", "workspace pills indicator panel"))
+    v.push(link_desc("workspaces.shortcuts_link", "Workspaces", "Workspace shortcuts",
+        "Open the Shortcuts page to review or edit workspace switch/move accelerators with collision detection.", "workspace shortcuts keybindings"))
+
+    // ---- Performance ---------------------------------------------------
+    v.push(desc("performance.power_profile", "Performance", "enum", "Power profile",
+        "System power profile via power-profiles-daemon (volatile runtime state, not persisted in GSettings). Only profiles reported as available by the system service are accepted.",
+        "Live (session)", "", "", "", "powerprofile", 0, 0, 0, "power-saver,balanced,performance", "", "power profile performance balanced saver battery"))
+    v.push(readout_desc("performance.available_profiles", "Performance", "Available power profiles",
+        "Profiles reported by power-profiles-daemon on this machine.", "power profiles available"))
+    v.push(action_desc("performance.battery_preset", "Performance", "Stage battery-friendly preset",
+        "Stages three managed changes for review: disable dashboard animations, disable the CAVA visualiser and lower CAVA frame rate to 15 fps. It never changes the power profile or applies anything without confirmation.", "battery preset saver performance suggestion"))
+    v.push(readout_desc("performance.extension_health", "Performance", "Obsidian extension health",
+        "Current GNOME Shell extension state for the Obsidian extension discovered on this machine.", "extension health status shell"))
+    v.push(readout_desc("performance.cava_status", "Performance", "Visualiser process policy",
+        "CAVA is started by the Obsidian extension only while the media overlay is open and stopped when it closes. This app never starts CAVA for settings or previews, so closing the app leaves no orphan CAVA process.", "cava process orphan visualiser"))
+    v.push(link_desc("performance.power_settings_link", "Performance", "GNOME power settings",
+        "Open the native GNOME Power panel for battery, charging, suspend and screen-blanking controls that stay in the system settings.", "power settings battery charge suspend"))
+
+    // ---- Backup --------------------------------------------------------
+    v.push(action_desc("backup.create_snapshot", "Backup", "Create named snapshot…",
+        "Capture all managed GSettings values (including whether each key is an explicit user override) and shortcut bindings into a user-only local snapshot.", "snapshot backup create save"))
+    v.push(action_desc("backup.export_settings", "Backup", "Export settings manifest…",
+        "Export a versioned, portable JSON manifest of managed setting IDs and values. No commands, tokens, absolute destinations, clipboard contents or whole dconf dumps are included.", "export save json manifest backup"))
+    v.push(action_desc("backup.import_settings", "Backup", "Import settings manifest…",
+        "Open a JSON manifest for validation and diff review. Nothing is written until compatible changes are selected and explicitly confirmed; import never executes commands or writes arbitrary paths.", "import load json restore manifest"))
+    v.push(action_desc("backup.export_shortcuts", "Backup", "Export shortcut reference…",
+        "Write a plain-text reference of the currently discovered shortcut bindings, owners, scopes and collisions.", "export shortcuts reference text keybindings"))
+    v.push(action_desc("backup.reset_all", "Backup", "Reset all managed settings…",
+        "Review and apply a transaction that restores every managed setting and shortcut to the captured initial adoption snapshot. Unrelated GNOME configuration and personal files are never reset.", "reset all defaults baseline restore adoption"))
+    v.push(action_desc("backup.undo", "Backup", "Undo last committed change…",
+        "Undo the latest committed transaction with external-change checks. If a setting changed since the commit, a diff is shown and explicit confirmation is required before overwriting.", "undo revert last change"))
+    v.push(action_desc("backup.history", "Backup", "View change history",
+        "Show committed, rolled-back and recovery-required transactions recorded by this app, including their changed settings and verified status.", "history log transactions changes"))
+    v.push(action_desc("backup.recover", "Backup", "Recover interrupted transaction",
+        "If a recovery journal exists from an interrupted apply, review and restore its recorded before-state. Recovery is never replayed automatically on launch.", "recover journal interrupted crash rollback"))
+    v.push(readout_desc("backup.adoption", "Backup", "Initial adoption snapshot",
+        "Protected baseline captured before the first mutation. It is pinned, excluded from automatic retention pruning and cannot be deleted from this app.", "adoption baseline snapshot"))
+    v.push(readout_desc("backup.last_verified", "Backup", "Last verified transaction",
+        "Most recent committed transaction whose read-back verification succeeded.", "last verified transaction commit"))
+    v.push(readout_desc("backup.journal", "Backup", "Recovery journal",
+        "State of the transaction recovery journal; an incomplete entry is offered for manual recovery and never replayed automatically.", "journal recovery interrupted"))
+    v.push(readout_desc("backup.retention", "Backup", "Retention & privacy",
+        "Snapshots are stored locally with user-only permissions (directory 0700, files 0600). Automatic transaction snapshots are pruned to at most 40 entries and about 10 MiB; adoption and manual snapshots are never auto-deleted. No cloud sync or telemetry.", "retention privacy permissions storage"))
+    v.push(readout_desc("backup.location", "Backup", "Configuration folder",
+        "Local application data folder used for snapshots, commit records, journal and managed wallpaper imports.", "folder path data storage"))
+
+    v
+}
+
+pub fn find_setting(ext_schema: str, tp: str, id: str) -> Option<SettingDesc> needs { Host } {
+    for d in all_settings(ext_schema, tp) {
+        if d.id == id { return .Some(d.clone()) }
+    }
+    .None
+}
+
+pub fn page_settings(ext_schema: str, tp: str, page: str) -> Vec<SettingDesc> needs { Host } {
+    let out: Vec<SettingDesc> = []
+    for d in all_settings(ext_schema, tp) {
+        if d.page == page { out.push(d.clone()) }
+    }
+    out
+}
+
+fn wallpaper_canonical(uri: str, home: str) -> str {
+    let u = uri.trim()
+    if u.starts_with("file://") {
+        let p = u[7..]
+        let hp = "${home}/"
+        if p.starts_with(hp) {
+            return "~/${p[hp.len()..]}"
+        }
+        return p.clone()
+    }
+    u.clone()
+}
+
+pub fn wallpaper_value() -> str needs { Host } {
+    let uri = gs_get_or(BG_SCHEMA, "picture-uri-dark", "")
+    if uri.is_empty() { return "Unavailable" }
+    wallpaper_canonical(uri, home_dir())
+}
+
+pub fn wallpaper_uri(value: str) -> str needs { Host } {
+    let v = value.trim()
+    if v.starts_with("~/") {
+        return "file://${home_dir()}/${v[2..]}"
+    }
+    if v.starts_with("/") {
+        return "file://${v}"
+    }
+    v.clone()
+}
+
+fn power_active() -> str needs { Host } {
+    let info = power_info()
+    let a = parse_kv(info, "active")
+    if a.is_empty() { "unavailable" } else { a }
+}
+
+pub fn power_available() -> Vec<str> needs { Host } {
+    let info = power_info()
+    let avail = parse_kv(info, "available")
+    option_list(avail)
+}
+
+pub fn readout_value(id: str, ext_schema: str, tp: str) -> str needs { Host } {
+    if id == "appearance.theme" { return "Obsidian Dark — fixed palette in obsidian extension stylesheet (editing unavailable)" }
+    if id == "appearance.window_chrome" { return "Unavailable — Wayland exposes no universal window opacity or blur" }
+    if id == "appearance.lock_screen" {
+        let exts = discover_extensions()
+        if find_lock_ext(exts.clone()) is .Some(l) {
+            return "Read-only — lock extension ${l.uuid}: ${l.state}; GDM greeter extension is system-level"
+        }
+        if find_gdm_ext(exts) is .Some(g) {
+            return "Read-only — lock extension not discovered; GDM greeter extension ${g.uuid} present"
+        }
+        return "Read-only — no Obsidian lock/GDM extension discovered"
+    }
+    if id == "appearance.text_scaling" {
+        let v = gs_get_or(IFACE_SCHEMA, "text-scaling-factor", "")
+        if v.is_empty() { return "Unavailable" }
+        return "${v}× native GNOME text scaling (preserved)"
+    }
+    if id == "statusbar.layout" { return "Three separated islands (fixed)" }
+    if id == "statusbar.geometry" { return "Fixed in extension stylesheet — not configurable in deployed extension" }
+    if id == "statusbar.indicators" { return "Network, volume, battery, Caffeine (fixed set)" }
+    if id == "dashboard.caffeine_runtime" {
+        let s = caffeine_status()
+        if s == "active" { return "Session idle inhibitor active (session-wide observation; not attributed to one app)" }
+        if s == "off" { return "No session idle inhibitor active" }
+        return "Unavailable — session manager did not answer"
+    }
+    if id == "dashboard.caffeine_enabled" { return "Not consulted by deployed extension — Caffeine pill is always shown" }
+    if id == "dashboard.widgets" { return "Fixed set: Wi-Fi, Bluetooth, Airplane, Caffeine, Volume, Brightness, CPU/RAM/BAT, Temperatures, Power actions; ordering unavailable" }
+    if id == "media.cava_status" {
+        let path = which("cava") ?? ""
+        if path.is_empty() { return "CAVA not installed — visualiser unavailable" }
+        let cache = env_value("XDG_CACHE_HOME")
+        let cache_root = if cache.is_empty() { std.path.join(home_dir(), ".cache") } else { cache }
+        let cfg = std.path.join(cache_root, "obsidian-rice/cava.conf")
+        let cfg_state = if fs_exists(cfg.clone()) { "config present" } else { "config written when overlay opens" }
+        return "CAVA installed at ${path}; ${cfg_state}"
+    }
+    if id == "media.players" {
+        let ps = mpris_players()
+        if ps.is_empty() { return "No MPRIS players on session bus" }
+        return "MPRIS players: ${std.text.join(ps, ", ")}"
+    }
+    if id == "media.preferred_player" { return "Spotify preferred for Super+S; overlay cycles all MPRIS sources" }
+    if id == "media.rendering" { return "Unavailable — only enabled, bars and framerate are configurable" }
+    if id == "terminal.primary" { return "GNOME Terminal — Zsh + Starship + Fastfetch Debian banner" }
+    if id == "terminal.kitty" {
+        if !which("kitty").is_none() { return "Kitty installed (optional); profile editing still manages GNOME Terminal" }
+        return "Kitty not installed — GNOME Terminal is primary"
+    }
+    if id == "terminal.shell" {
+        let zshrc = std.path.join(home_dir(), ".zshrc")
+        if fs_exists(zshrc) { return "Zsh config present (read-only); Starship/Fastfetch assets in repo" }
+        return "Shell configuration described in rice assets (read-only)"
+    }
+    if id == "terminal.profile" {
+        if tp.is_empty() { return "Unavailable — no default GNOME Terminal profile discovered" }
+        return "Default profile id: ${terminal_profile_id()}"
+    }
+    if id == "terminal.branding" {
+        if which("fastfetch").is_none() { return "Fastfetch not installed — Debian logo preview may be unavailable" }
+        return "Fastfetch installed — bounded read-only Debian logo preview"
+    }
+    if id == "workspaces.mode" {
+        let d = gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "")
+        if d == "true" { return "Dynamic workspaces" }
+        return "Fixed workspaces (dynamic-workspaces=false)"
+    }
+    if id == "workspaces.active" { return "Unavailable — not exposed by stable GNOME settings or session API" }
+    if id == "workspaces.names" { return "Not exposed by GNOME Shell 48 settings (read-only)" }
+    if id == "workspaces.indicator" { return "Obsidian panel workspace pills follow Mutter workspace manager (fixed geometry)" }
+    if id == "performance.available_profiles" {
+        let ps = power_available()
+        if ps.is_empty() { return "Unavailable — power-profiles-daemon did not report profiles" }
+        return std.text.join(ps, ", ")
+    }
+    if id == "performance.extension_health" {
+        let info = extension_status(ext_schema)
+        return info
+    }
+    if id == "performance.cava_status" { return "CAVA runs only while the media overlay is open; this app never starts it" }
+    if id == "backup.adoption" {
+        let a = load_adoption_summary()
+        return a
+    }
+    if id == "backup.last_verified" { return last_verified_summary() }
+    if id == "backup.journal" { return journal_summary() }
+    if id == "backup.retention" { return "Max 40 automatic snapshots / ~10 MiB; adoption + manual snapshots never auto-deleted; user-only permissions" }
+    if id == "backup.location" { return display_home_path(data_dir()) }
+    "Unavailable"
+}
+
+pub fn setting_value(d: SettingDesc) -> str needs { Host } {
+    if d.backend == "readout" { return "Unavailable — see description" }
+    if d.backend == "powerprofile" {
+        let p = power_active()
+        if p == "unavailable" { return "Unavailable" }
+        return p
+    }
+    if d.backend == "wallpaper" { return wallpaper_value() }
+    if d.backend == "action" || d.backend == "link" { return "" }
+    if d.schema.is_empty() || d.key.is_empty() { return "Unavailable" }
+    if d.schema == TERM_SCHEMA && d.path.is_empty() { return "Unavailable" }
+    let v = gs_get_or(d.schema, d.key, d.path)
+    if v.is_empty() { "Unavailable" } else { v }
+}
+
+pub fn resolve_writable(d: SettingDesc) -> bool needs { Host } {
+    if d.kind == "readout" || d.kind == "action" || d.kind == "link" || d.backend == "readout" || d.backend == "action" || d.backend == "link" { return false }
+    if d.backend == "powerprofile" { return power_available().len() > 0 }
+    if d.backend == "wallpaper" { return gs_writable(BG_SCHEMA, "picture-uri-dark", "") }
+    if d.backend == "workspace_count" { return gs_writable(d.schema, d.key, d.path) }
+    if d.schema.is_empty() || d.key.is_empty() { return false }
+    if d.schema == TERM_SCHEMA && d.path.is_empty() { return false }
+    if d.kind == "enum" && d.backend == "powerprofile" { return true }
+    if !schema_present(d.schema) { return false }
+    gs_writable(d.schema, d.key, d.path)
+}
+
+pub fn validate_edit(d: SettingDesc, value: str) -> Option<str> needs { Host } {
+    if d.kind == "readout" || d.kind == "action" || d.kind == "link" { return .None }
+    if d.backend == "powerprofile" {
+        let v = validate_enum(value, d.options) ?? return .None
+        let avail = power_available()
+        for p in avail {
+            if p == v { return .Some(v) }
+        }
+        return .None
+    }
+    if d.kind == "wallpaper" { return .None }
+    validate_value(d, value)
+}

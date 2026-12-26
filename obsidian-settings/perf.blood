@@ -1,0 +1,142 @@
+namespace obsidian_settings
+
+fn parse_u64_or(s: str, fallback: u64) -> u64 {
+    std.num.parse_u64(s.trim()) catch { _ => fallback }
+}
+
+fn gib_tenths(kb: u64) -> str {
+    // kb * 10 / 1048576 => tenths of GiB
+    let tenths = (kb * 10u64) / 1048576u64
+    let whole = tenths / 10u64
+    let frac = tenths % 10u64
+    "${whole}.${frac}"
+}
+
+fn metric_line_perf(label: str, value: str, detail: str) -> str {
+    "metric\t${sanitize_field(label)}\t${sanitize_field(value)}\t${sanitize_field(detail)}"
+}
+
+pub fn perf_metrics(mut st: State) -> str needs { Host } {
+    let text = ""
+    // ---- CPU from /proc/stat ------------------------------------------
+    let stat = fs_read("/proc/stat")
+    if stat.is_empty() {
+        line_push(mut text, metric_line_perf("CPU", "Unavailable", "/proc/stat could not be read"))
+    } else {
+        let first = stat.split("\n")[0]
+        let parts = first.split(" ")
+        let nums: Vec<u64> = []
+        for i in 1..parts.len() {
+            if !parts[i].is_empty() {
+                nums.push(parse_u64_or(parts[i], 0u64))
+            }
+        }
+        if nums.len() >= 5u64 {
+            let total = 0u64
+            let idle = 0u64
+            for i in 0..8u64 {
+                if i < nums.len() { total += nums[i] }
+            }
+            idle = nums[3] + nums[4]
+            let value = "measuring…".clone()
+            if st.perf_have {
+                if total > st.perf_prev_total {
+                    let dt = total - st.perf_prev_total
+                    let di = if idle > st.perf_prev_idle { idle - st.perf_prev_idle } else { 0u64 }
+                    let busy = if dt > di { dt - di } else { 0u64 }
+                    let pct = (busy * 100u64 + dt / 2u64) / dt
+                    value = "${pct}%".clone()
+                }
+            }
+            st.perf_prev_total = total
+            st.perf_prev_idle = idle
+            st.perf_have = true
+            line_push(mut text, metric_line_perf("CPU", value, "Sampled from /proc/stat while this page is visible only"))
+        } else {
+            line_push(mut text, metric_line_perf("CPU", "Unavailable", "/proc/stat format not recognised"))
+        }
+    }
+    // ---- Memory from /proc/meminfo ------------------------------------
+    let mem = fs_read("/proc/meminfo")
+    let mem_total = 0u64
+    let mem_avail = 0u64
+    let mem_free = 0u64
+    if !mem.is_empty() {
+        for line in mem.split("\n") {
+            if line.starts_with("MemTotal:") {
+                let rest = line[9..].trim()
+                mem_total = parse_u64_or(rest.split(" ")[0], 0u64)
+            } else if line.starts_with("MemAvailable:") {
+                let rest = line[13..].trim()
+                mem_avail = parse_u64_or(rest.split(" ")[0], 0u64)
+            } else if line.starts_with("MemFree:") {
+                let rest = line[8..].trim()
+                mem_free = parse_u64_or(rest.split(" ")[0], 0u64)
+            }
+        }
+    }
+    if mem_total > 0u64 {
+        let avail = if mem_avail > 0u64 { mem_avail } else { mem_free }
+        let used = if avail < mem_total { mem_total - avail } else { 0u64 }
+        let pct = (used * 100u64) / mem_total
+        let value = "${gib_tenths(used)} / ${gib_tenths(mem_total)} GiB (${pct}%)".clone()
+        line_push(mut text, metric_line_perf("Memory", value, "MemTotal − MemAvailable from /proc/meminfo"))
+    } else {
+        line_push(mut text, metric_line_perf("Memory", "Unavailable", "/proc/meminfo could not be parsed"))
+    }
+    // ---- Battery from sysfs -------------------------------------------
+    let battery_value = "Unavailable".clone()
+    let battery_detail = "No BAT device found under /sys/class/power_supply".clone()
+    if fs_is_dir("/sys/class/power_supply") {
+        for name in fs_list("/sys/class/power_supply") {
+            if !name.starts_with("BAT") { continue }
+            let base = std.path.join("/sys/class/power_supply", name)
+            let cap = fs_read(std.path.join(base, "capacity")).trim()
+            let status = fs_read(std.path.join(base, "status")).trim()
+            if !cap.is_empty() {
+                let suffix = if status.is_empty() { "".clone() } else { " · ${status}" }
+                battery_value = "${cap}%${suffix}".clone()
+                battery_detail = "Read from ${base} (read-only)".clone()
+                break
+            }
+        }
+    }
+    line_push(mut text, metric_line_perf("Battery", battery_value, battery_detail))
+    // ---- Thermals (optional standard sysfs sources) -------------------
+    let temps: Vec<str> = []
+    if fs_is_dir("/sys/class/thermal") {
+        for name in fs_list("/sys/class/thermal") {
+            if !name.starts_with("thermal_zone") { continue }
+            let base = std.path.join("/sys/class/thermal", name)
+            let raw = fs_read(std.path.join(base, "temp")).trim()
+            let kind = fs_read(std.path.join(base, "type")).trim()
+            if raw.is_empty() { continue }
+            let milli = std.num.parse_i64(raw) catch { _ => continue }
+            if milli <= 0i64 { continue }
+            let c = (milli + 500i64) / 1000i64
+            let label = if kind.is_empty() { "thermal".clone() } else if kind.len() > 28u64 { kind[0..28].clone() } else { kind.clone() }
+            temps.push("${label} ${c}°C")
+            if temps.len() >= 4u64 { break }
+        }
+    }
+    if temps.len() > 0u64 {
+        line_push(mut text, metric_line_perf("Temperatures", std.text.join(temps, " · "), "Standard thermal sysfs zones; unavailable sensors are skipped"))
+    } else {
+        line_push(mut text, metric_line_perf("Temperatures", "Unavailable", "No readable standard thermal zones found"))
+    }
+    // ---- Power profile -------------------------------------------------
+    let pinned = power_info()
+    let active = parse_kv(pinned, "active")
+    let available = parse_kv(pinned, "available")
+    if active.is_empty() {
+        line_push(mut text, metric_line_perf("Power profile", "Unavailable", "power-profiles-daemon did not report an active profile; session state not persisted"))
+    } else {
+        line_push(mut text, metric_line_perf("Power profile", active.clone(), "Available: ${if available.is_empty() { "unknown" } else { available }} · volatile session state"))
+    }
+    // ---- Managed components --------------------------------------------
+    let cava = which("cava") ?? ""
+    line_push(mut text, metric_line_perf("CAVA", if cava.is_empty() { "Not installed" } else { "Installed" }, "The extension starts CAVA only while the media overlay is open; this app never starts it"))
+    let ext_status = if st.ext_schema.is_empty() { "Obsidian extension schema not discovered" } else { extension_status(st.ext_schema) }
+    line_push(mut text, metric_line_perf("Obsidian extension", ext_status, "GNOME Shell extension state observed through the shell extension service"))
+    text
+}

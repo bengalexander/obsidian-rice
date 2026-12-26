@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Obsidian Settings
+GenericName=Desktop Configuration
+Comment=Native settings for the Obsidian GNOME Wayland rice
+Exec=@EXEC@
+Icon=org.obsidian.Settings
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=obsidian;settings;rice;gnome;wayland;appearance;shortcuts;dashboard;media;terminal;workspaces;backup;
+StartupNotify=true
+StartupWMClass=obsidian-settings

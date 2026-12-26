@@ -1,0 +1,445 @@
+namespace obsidian_settings
+
+@derive(Default)
+pub struct State {
+    pub home: str = ""
+    pub ext_schema: str = ""
+    pub obs_uuid: str = ""
+    pub lock_uuid: str = ""
+    pub gdm_uuid: str = ""
+    pub obs_path: str = ""
+    pub tp: str = ""
+    pub repo_path: str = ""
+    pub repo_revision: str = ""
+    pub sysinfo: str = ""
+    pub pending: Vec<PendingChange> = []
+    pub plan: Plan = Plan {}
+    pub last_verified: Vec<str> = []
+    pub last_commit_id: str = ""
+    pub last_message: str = ""
+    pub perf_prev_total: u64 = 0
+    pub perf_prev_idle: u64 = 0
+    pub perf_have: bool = false
+}
+
+@derive(Default)
+pub struct EditResult {
+    pub ok: bool = false
+    pub normalized: str = ""
+    pub message: str = ""
+    pub refresh: bool = false
+}
+
+@derive(Default)
+pub struct ShortcutStage {
+    pub ok: bool = false
+    pub status: str = "error"
+    pub normalized: str = ""
+    pub message: str = ""
+    pub other_id: str = ""
+    pub other_title: str = ""
+    pub other_owner: str = ""
+    pub other_accel: str = ""
+    pub other_writable: bool = false
+}
+
+pub fn new_state() -> State needs { Host } {
+    let sys = sysinfo_text()
+    let exts = discover_extensions()
+    let obs = find_obsidian_ext(exts.clone())
+    let lock = find_lock_ext(exts.clone())
+    let gdm = find_gdm_ext(exts)
+    let ext_schema = ""
+    let obs_uuid = ""
+    let obs_path = ""
+    if obs is .Some(o) {
+        ext_schema = o.schema_id.clone()
+        obs_uuid = o.uuid
+        obs_path = o.path
+    }
+    let lock_uuid = ""
+    if lock is .Some(l) { lock_uuid = l.uuid }
+    let gdm_uuid = ""
+    if gdm is .Some(g) { gdm_uuid = g.uuid }
+    let tp = terminal_profile_path()
+    let (repo, rev) = read_install_info()
+    let st = State {
+        home: home_dir(),
+        ext_schema,
+        obs_uuid,
+        lock_uuid,
+        gdm_uuid,
+        obs_path,
+        tp,
+        repo_path: repo,
+        repo_revision: rev,
+        sysinfo: sys,
+    }
+    let _ = adoption_ensure(st.ext_schema, st.tp);
+    st
+}
+
+pub fn has_pending(st: State) -> bool {
+    st.pending.len() > 0
+}
+
+pub fn shortcut_info_writable(info: ShortcutInfo) -> bool needs { Host } {
+    if info.protected { return false }
+    if info.schema.is_empty() || info.key.is_empty() || !schema_present(info.schema) { return false }
+    if info.id.starts_with("shortcut:custom:") {
+        let paths = gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "")
+        if !paths.contains(info.path) { return false }
+    }
+    gs_writable(info.schema, info.key, info.path)
+}
+
+fn shortcut_current_view(st: State, id: str) -> Option<ShortcutView> needs { Host } {
+    let list = list_shortcuts(st.ext_schema, st.tp)
+    if find_shortcut(list, id) is .Some(info) {
+        return .Some(shortcut_view(info))
+    }
+    .None
+}
+
+pub fn pending_review(mut st: State) -> Result<Plan, str> needs { Host } {
+    let conflicts = pending_conflict_lines(st)
+    if conflicts.len() > 0 {
+        return .Err("External changes were detected for pending settings. Reload the page or discard your draft before applying.")
+    }
+    let ops = expand_pending_all(st)?
+    if ops.len() == 0 { return .Err("No pending changes to apply.") }
+    let changes: Vec<PlanChange> = []
+    for op in ops {
+        let current = if op.before.is_empty() && op.before_was_set { "" } else { "" }
+        let cur_val = current_value_for_id(st.ext_schema, st.tp, op.id)
+        let current_text = if cur_val is .Some(cur) { cur.0 } else { "".clone() }
+        let is_shortcut = op.id.starts_with("shortcut:")
+        let proposed_display = if is_shortcut {
+            let acc = parse_value_lines(op.value)
+            if acc.len() == 0 { "(cleared)".clone() } else { std.text.join(acc, ", ") }
+        } else if op.id == "appearance.wallpaper" || op.id == "appearance.wallpaper_light" {
+            op.value.clone()
+        } else if op.backend == "powerprofile" {
+            op.value.clone()
+        } else {
+            op.value.clone()
+        }
+        let title = if op.id == "shortcut:wm:switch-to-workspace-6" || op.id.starts_with("shortcut:wm:switch-to-workspace-") || op.id.starts_with("shortcut:wm:move-to-workspace-") {
+            "${op.title} (derived from workspace count)".clone()
+        } else {
+            op.title.clone()
+        }
+        let cur_display = if is_shortcut {
+            let acc = parse_value_lines(current_text.clone())
+            if acc.len() == 0 { "(none)".clone() } else { std.text.join(acc, ", ") }
+        } else if current_text.is_empty() && cur_val is .None {
+            "(unavailable)".clone()
+        } else {
+            current_text
+        }
+        let _ = current;
+        changes.push(PlanChange {
+            id: op.id.clone(), title, current: cur_display, proposed: proposed_display,
+            scope: op.scope.clone(), enabled: true, note: "".clone(),
+            backend: op.backend.clone(), schema: op.schema.clone(), key: op.key.clone(), path: op.path.clone(),
+            value: op.value.clone(), action: op.action.clone(),
+        })
+    }
+    .Ok(Plan { token: "pending".clone(), kind: "pending".clone(), title: "Apply pending changes".clone(), warning: "Review the changes below. Changes are validated again and verified by read-back before being reported as applied.".clone(), changes })
+}
+
+pub fn pending_edit(mut st: State, id: str, value: str) -> EditResult needs { Host } {
+    let out = EditResult {}
+    if id.starts_with("shortcut:") {
+        out.message = "Use the shortcut editor for shortcut entries".clone()
+        return out
+    }
+    let d = find_setting(st.ext_schema, st.tp, id) ?? {
+        out.message = "Unknown setting id: ${id}".clone()
+        return out
+    }
+    if d.kind == "readout" || d.kind == "action" || d.kind == "link" || d.backend == "readout" || d.backend == "action" || d.backend == "link" {
+        out.message = "This item is not an editable setting".clone()
+        return out
+    }
+    if d.kind == "wallpaper" {
+        out.message = "Use Choose wallpaper… to import a validated image".clone()
+        return out
+    }
+    if !resolve_writable(d) {
+        out.message = "Not writable: ${d.title}".clone()
+        return out
+    }
+    let normalized = validate_edit(d, value) ?? {
+        if d.kind == "int" {
+            out.message = "Invalid value for ${d.title}: expected an integer between ${d.min} and ${d.max}".clone()
+        } else if d.kind == "enum" {
+            out.message = "Invalid value for ${d.title}: expected one of ${d.options}".clone()
+        } else if d.kind == "color" {
+            out.message = "Invalid colour for ${d.title}: expected #rrggbb".clone()
+        } else if d.kind == "font" {
+            out.message = "Invalid font for ${d.title}: enter a font family and optional size".clone()
+        } else {
+            out.message = "Invalid value for ${d.title}".clone()
+        }
+        return out
+    }
+    if d.backend == "workspace_count" {
+        let cur = gs_get_or(WMPREF_SCHEMA, "num-workspaces", "")
+        if gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "") == "true" && normalized != cur.trim() {
+            out.message = "Dynamic workspaces are enabled; turn Dynamic workspaces off before changing the fixed count".clone()
+            return out
+        }
+    }
+    let cur = current_value_for_id(st.ext_schema, st.tp, id) ?? ("".clone(), false)
+    if cur.0 == normalized {
+        remove_pending_change(mut st, id)
+        out.ok = true
+        out.normalized = normalized
+        out.message = "No change for ${d.title}".clone()
+        out.refresh = true
+        return out
+    }
+    stage_pending_change(mut st, id, normalized.clone(), cur.0, cur.1, false)
+    out.ok = true
+    out.normalized = normalized
+    out.message = "Staged change for ${d.title}".clone()
+    out.refresh = true
+    out
+}
+
+fn propose_shortcut_core(mut st: State, id: str, accel_raw: str) -> ShortcutStage needs { Host } {
+    let out = ShortcutStage {}
+    let list = list_shortcuts(st.ext_schema, st.tp)
+    let info = find_shortcut(list, id) ?? {
+        out.message = "Shortcut is no longer discovered".clone()
+        return out
+    }
+    if info.protected {
+        out.message = "Protected shortcut: ${info.protected_reason}".clone()
+        return out
+    }
+    if !shortcut_info_writable(info) {
+        out.message = "Shortcut is not writable in the current configuration".clone()
+        return out
+    }
+    let trimmed = accel_raw.trim()
+    let canonical = ""
+    if !trimmed.is_empty() {
+        canonical = canonical_accel(trimmed) ?? {
+            out.message = "Invalid accelerator: ${accel_raw}".clone()
+            return out
+        }
+    }
+    let views = shortcut_views(st.ext_schema, st.tp)
+    let effective = views_with_pending(views, st.pending)
+    if !canonical.is_empty() {
+        if conflict_for(effective, id, canonical) is .Some(other) {
+            out.status = "conflict".clone()
+            out.ok = false
+            out.normalized = canonical.clone()
+            out.other_id = other.info.id.clone()
+            out.other_title = other.info.title.clone()
+            out.other_owner = other.info.owner.clone()
+            out.other_accel = canonical.clone()
+            out.other_writable = shortcut_info_writable(other.info)
+            out.message = "Already used by ${other.info.title} (${other.info.owner})".clone()
+            return out
+        }
+    }
+    let view = shortcut_current_view(st, id)
+    let base_val = if view is .Some(v) { v.value } else { "".clone() }
+    let base_was = if view is .Some(v) { v.was_set } else { false }
+    let proposed = if info.type_name == "as" {
+        if canonical.is_empty() { "".clone() } else { canonical.clone() }
+    } else {
+        canonical.clone()
+    }
+    stage_pending_change(mut st, id, proposed.clone(), base_val, base_was, false)
+    out.ok = true
+    out.status = "ok".clone()
+    out.normalized = canonical
+    out.message = if proposed.is_empty() { "Staged clearing ${info.title}" } else { "Staged shortcut for ${info.title}" }
+    out
+}
+
+pub fn shortcut_propose(mut st: State, id: str, accel: str) -> ShortcutStage needs { Host } {
+    propose_shortcut_core(mut st, id, accel)
+}
+
+pub fn shortcut_reassign(mut st: State, id: str, accel: str, other_id: str) -> ShortcutStage needs { Host } {
+    let out = ShortcutStage {}
+    let list = list_shortcuts(st.ext_schema, st.tp)
+    let target = find_shortcut(list.clone(), id) ?? {
+        out.message = "Shortcut is no longer discovered".clone()
+        return out
+    }
+    let other = find_shortcut(list.clone(), other_id) ?? {
+        out.message = "Conflicting shortcut is no longer discovered".clone()
+        return out
+    }
+    if target.protected { out.message = "Protected shortcut: ${target.protected_reason}".clone(); return out }
+    if other.protected { out.message = "Cannot reassign protected shortcut: ${other.protected_reason}".clone(); return out }
+    if !shortcut_info_writable(target) || !shortcut_info_writable(other) {
+        out.message = "Both shortcuts must be writable to reassign".clone()
+        return out
+    }
+    let canonical = canonical_accel(accel) ?? {
+        out.message = "Invalid accelerator: ${accel}".clone()
+        return out
+    }
+    // Check for a third conflicting binding.
+    let views = shortcut_views(st.ext_schema, st.tp)
+    for v in views.clone() {
+        if v.info.id == id || v.info.id == other_id { continue }
+        if v.canonical.contains(canonical) {
+            out.status = "conflict".clone()
+            out.message = "Another shortcut also uses ${canonical}: ${v.info.title}".clone()
+            out.other_id = v.info.id.clone()
+            out.other_title = v.info.title.clone()
+            out.other_owner = v.info.owner.clone()
+            out.other_accel = canonical
+            out.other_writable = shortcut_info_writable(v.info)
+            return out
+        }
+    }
+    let target_view = shortcut_current_view(st, id)
+    let tv_val = if target_view is .Some(v) { v.value } else { "".clone() }
+    let tv_was = if target_view is .Some(v) { v.was_set } else { false }
+    let proposed = if target.type_name == "as" { canonical.clone() } else { canonical.clone() }
+    stage_pending_change(mut st, id, proposed, tv_val, tv_was, true)
+    // Clear the other shortcut only if its live binding actually uses the accelerator;
+    // otherwise drop a conflicting pending draft so it reverts to its live binding.
+    let other_view = shortcut_current_view(st, other_id)
+    let live_uses = if other_view is .Some(v) {
+        let hit = false
+        for c in v.canonical { if c == canonical { hit = true } }
+        hit
+    } else { false }
+    if live_uses {
+        let ov_val = if other_view is .Some(v) { v.value } else { "".clone() }
+        let ov_was = if other_view is .Some(v) { v.was_set } else { false }
+        stage_pending_change(mut st, other_id, "".clone(), ov_val, ov_was, true)
+    } else {
+        remove_pending_change(mut st, other_id)
+    }
+    out.ok = true
+    out.status = "ok".clone()
+    out.normalized = canonical
+    out.message = "Staged reassignment: ${accel} becomes ${target.title}; ${other.title} is released".clone()
+    out
+}
+
+pub fn shortcut_reset(mut st: State, id: str) -> EditResult needs { Host } {
+    let out = EditResult {}
+    let list = list_shortcuts(st.ext_schema, st.tp)
+    let info = find_shortcut(list, id) ?? {
+        out.message = "Shortcut is no longer discovered".clone()
+        return out
+    }
+    if info.protected {
+        out.message = "Protected shortcut: ${info.protected_reason}".clone()
+        return out
+    }
+    let view = shortcut_current_view(st, id) ?? {
+        out.message = "Shortcut is not readable".clone()
+        return out
+    }
+    let baseline = gs_default(info.schema, info.key, info.path) ?? ""
+    if adoption_load() is .Some(snap) {
+        for item in snap.items {
+            if item.id == id {
+                baseline = item.value.clone()
+                break
+            }
+        }
+    }
+    if baseline == view.value {
+        remove_pending_change(mut st, id)
+        out.ok = true
+        out.message = "${info.title} is already at its captured baseline".clone()
+        out.refresh = true
+        return out
+    }
+    if baseline.is_empty() && info.protected {
+        out.message = "Baseline is empty for a protected shortcut".clone()
+        return out
+    }
+    stage_pending_change(mut st, id, baseline.clone(), view.value, view.was_set, false)
+    out.ok = true
+    out.normalized = baseline
+    out.message = "Staged baseline reset for ${info.title}".clone()
+    out.refresh = true
+    out
+}
+
+pub fn shortcut_clear(mut st: State, id: str) -> EditResult needs { Host } {
+    let out = EditResult {}
+    let res = propose_shortcut_core(mut st, id, "")
+    if res.ok {
+        out.ok = true
+        out.message = "Staged clearing shortcut".clone()
+        out.refresh = true
+        out.normalized = ""
+    } else {
+        out.message = res.message
+    }
+    out
+}
+
+pub fn discard_all_pending(mut st: State) -> u64 {
+    let n = st.pending.len()
+    st.pending = []
+    st.last_verified = []
+    st.plan = Plan {}
+    n
+}
+
+pub struct SearchHit {
+    pub page: str
+    pub id: str
+    pub title: str
+    pub snippet: str
+}
+
+fn truncate_text(s: str, max: u64) -> str {
+    let flat = s.replace("\n", " ").replace("\t", " ").trim()
+    if flat.len() <= max { return flat.clone() }
+    "${flat[0..max]}…".clone()
+}
+
+fn matches_query(haystacks: Vec<str>, q: str) -> bool {
+    for h in haystacks {
+        if h.lower().contains(q) { return true }
+    }
+    false
+}
+
+pub fn search_all(st: State, query: str) -> Vec<SearchHit> needs { Host } {
+    let hits: Vec<SearchHit> = []
+    let q = query.trim().lower()
+    if q.is_empty() { return hits }
+    for d in all_settings(st.ext_schema, st.tp) {
+        let hay: Vec<str> = [d.title.lower(), d.description.lower(), d.id.lower(), d.page.lower(), d.synonyms.lower()]
+        if matches_query(hay, q) {
+            hits.push(SearchHit { page: d.page.clone(), id: d.id.clone(), title: d.title.clone(), snippet: truncate_text(d.description, 120) })
+        }
+    }
+    if q.starts_with("snapshot") || q.contains("backup") || q.contains("import") || q.contains("undo") || q.contains("history") || q.contains("recover") {
+        add_search_hit(mut hits, "Backup", "backup.snapshots", "Snapshots", "Create, restore or delete local configuration snapshots (Backup page)")
+    }
+    for info in list_shortcuts(st.ext_schema, st.tp) {
+        let hay: Vec<str> = [info.title.lower(), info.category.lower(), info.owner.lower(), info.key.lower(), info.description.lower(), info.id.lower()]
+        if matches_query(hay, q) {
+            hits.push(SearchHit { page: "Shortcuts".clone(), id: info.id.clone(), title: info.title.clone(), snippet: truncate_text("${info.category} · ${info.owner} · ${info.description}", 120) })
+        }
+    }
+    hits
+}
+
+fn add_search_hit(mut hits: Vec<SearchHit>, page: str, id: str, title: str, snippet: str) {
+    for h in hits.clone() {
+        if h.id == id { return }
+    }
+    hits.push(SearchHit { page: page.clone(), id: id.clone(), title: title.clone(), snippet: snippet.clone() })
+}

@@ -1,0 +1,11 @@
+.blood/
+/build/
+*.o
+*.a
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.obj
+/obsidian_settings

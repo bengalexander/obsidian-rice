@@ -1,0 +1,417 @@
+namespace obsidian_settings
+
+@derive(Default)
+pub struct ShortcutInfo {
+    pub id: str = ""
+    pub title: str = ""
+    pub category: str = ""
+    pub owner: str = ""
+    pub scope: str = "Global"
+    pub schema: str = ""
+    pub key: str = ""
+    pub path: str = ""
+    pub type_name: str = "as"
+    pub protected: bool = false
+    pub protected_reason: str = ""
+    pub description: str = ""
+}
+
+@derive(Default)
+pub struct ShortcutView {
+    pub info: ShortcutInfo = ShortcutInfo {}
+    pub accels: Vec<str> = []
+    pub canonical: Vec<str> = []
+    pub value: str = ""
+    pub was_set: bool = true
+}
+
+@derive(Default)
+pub struct ConflictPair {
+    pub accel: str = ""
+    pub a_id: str = ""
+    pub a_title: str = ""
+    pub b_id: str = ""
+    pub b_title: str = ""
+}
+
+pub fn canonical_accel_pure(raw: str) -> Option<str> {
+    let s = raw.trim().clone()
+    if s.is_empty() || s.len() > 64 { return .None }
+    if s.contains("\t") || s.contains("\n") || s.contains("\r") || s.contains(" ") { return .None }
+    let rest = s
+    let ctrl = false
+    let alt = false
+    let shift = false
+    let sup = false
+    let count = 0u64
+    while rest.starts_with("<") {
+        let b = std.bytes.of_str(rest)
+        let rawb = b.view_of()
+        let close = 0u64
+        let i = 1u64
+        while i < rawb.len() && rawb[i] != 62u8 && i < 24u64 { i += 1u64 }
+        if i >= rawb.len() || rawb[i] != 62u8 { return .None }
+        close = i
+        let token = rest[1..close]
+        if token == "Control" || token == "Ctrl" || token == "Primary" { ctrl = true }
+        else if token == "Alt" || token == "Mod1" { alt = true }
+        else if token == "Shift" { shift = true }
+        else if token == "Super" || token == "Mod4" { sup = true }
+        else { return .None }
+        rest = rest[close + 1u64..].clone()
+        count += 1u64
+        if count > 6u64 { return .None }
+    }
+    if rest.is_empty() || rest.contains("<") || rest.contains(">") { return .None }
+    if rest.len() > 32 { return .None }
+    let out = ""
+    if ctrl { out.push("<Control>") }
+    if alt { out.push("<Alt>") }
+    if shift { out.push("<Shift>") }
+    if sup { out.push("<Super>") }
+    out.push(rest.trim())
+    .Some(out)
+}
+
+pub fn canonical_accel(raw: str) -> Option<str> needs { Host } {
+    let normalized = normalize_accel(raw) ?? raw.trim().clone()
+    canonical_accel_pure(normalized)
+}
+
+fn title_case_key(key: str) -> str {
+    let b = std.bytes.of_str(key)
+    let raw = b.view_of()
+    let out = ""
+    let upper_next = true
+    for i in 0..raw.len() {
+        let c = raw[i]
+        if c == 45u8 || c == 95u8 {
+            out.push(" ")
+            upper_next = true
+        } else if upper_next && c >= 97u8 && c <= 122u8 {
+            out.push(char_text(c - 32u8))
+            upper_next = false
+        } else {
+            out.push(char_text(c))
+            upper_next = false
+        }
+    }
+    out
+}
+
+fn key_suffix(key: str) -> str {
+    let b = std.bytes.of_str(key)
+    let raw = b.view_of()
+    let start = 0u64
+    for i in 0..raw.len() {
+        if raw[i] == 45u8 { start = i + 1u64 }
+    }
+    if start >= raw.len() { return "".clone() }
+    key[start..].clone()
+}
+
+fn known_title(schema_kind: str, key: str) -> str {
+    if schema_kind == "wm" {
+        if key.starts_with("switch-to-workspace-") {
+            let n = key_suffix(key)
+            if !n.is_empty() { return "Switch to workspace ${n}" }
+        }
+        if key.starts_with("move-to-workspace-") {
+            let n = key_suffix(key)
+            if !n.is_empty() { return "Move window to workspace ${n}" }
+        }
+        if key == "close" { return "Close focused window (ordinary close)" }
+        if key == "toggle-fullscreen" { return "Toggle fullscreen" }
+        if key == "toggle-maximized" { return "Toggle maximized" }
+        if key == "maximize" { return "Maximize window" }
+        if key == "unmaximize" { return "Unmaximize window" }
+        if key == "minimize" { return "Minimize window" }
+        if key == "switch-to-workspace-left" { return "Switch workspace left" }
+        if key == "switch-to-workspace-right" { return "Switch workspace right" }
+        if key == "switch-to-workspace-up" { return "Switch workspace up" }
+        if key == "switch-to-workspace-down" { return "Switch workspace down" }
+        if key == "switch-to-workspace-last" { return "Switch to last workspace" }
+        if key == "move-to-workspace-left" { return "Move window left" }
+        if key == "move-to-workspace-right" { return "Move window right" }
+        if key == "move-to-workspace-up" { return "Move window up" }
+        if key == "move-to-workspace-down" { return "Move window down" }
+        if key == "move-to-workspace-last" { return "Move window to last workspace" }
+    }
+    if schema_kind == "shell" {
+        if key == "toggle-application-view" { return "Application grid" }
+        if key == "toggle-quick-settings" { return "Quick settings" }
+        if key == "toggle-message-tray" { return "Notification tray" }
+        if key == "show-screenshot-ui" { return "Screenshot / snip UI" }
+        if key == "screenshot" { return "Screenshot" }
+        if key == "screenshot-window" { return "Screenshot window" }
+        if key == "focus-active-notification" { return "Focus active notification" }
+        if key == "toggle-overview" { return "Toggle overview" }
+        if key.starts_with("switch-to-application-") {
+            let n = key_suffix(key)
+            if !n.is_empty() { return "Switch to application ${n}" }
+        }
+        if key.starts_with("open-new-window-application-") {
+            let n = key_suffix(key)
+            if !n.is_empty() { return "New window for application ${n}" }
+        }
+    }
+    if schema_kind == "obs" {
+        if key == "media-keybinding" { return "Media dashboard (Super+M)" }
+        if key == "kitty-keybinding" { return "Launch GNOME Terminal (Super+Q baseline)" }
+        if key == "spotify-keybinding" { return "Open / focus Spotify (Super+S baseline)" }
+        if key == "files-keybinding" { return "New Files window" }
+        if key == "help-keybinding" { return "Toggle keyboard shortcuts help" }
+        if key == "dismiss-keybinding" { return "Dismiss open overlay" }
+    }
+    title_case_key(key)
+}
+
+fn protected_reason_for(key: str) -> (bool, str) {
+    if key.contains("logout") || key.contains("shutdown") || key.contains("reboot") || key.contains("hibernate") || key.contains("suspend") {
+        return (true, "Session or power control is protected")
+    }
+    if key.contains("lock-screen") || key.contains("lock") {
+        return (true, "Lock-screen security control is protected")
+    }
+    if key.contains("screen-reader") || key.contains("screenreader") || key.contains("magnifier") || key.contains("text-size") || key.contains("on-screen-keyboard") {
+        return (true, "Accessibility shortcut is protected")
+    }
+    if key.contains("screensaver") {
+        return (true, "Screensaver/lock related shortcut is protected")
+    }
+    (false, "")
+}
+
+fn shortcut_id_for(kind: str, key: str, path: str) -> str {
+    if kind == "custom" {
+        return "shortcut:custom:${path}"
+    }
+    "shortcut:${kind}:${key}"
+}
+
+fn add_schema_shortcuts(mut out: Vec<ShortcutInfo>, kind: str, schema: str, path: str, ext_schema: str) needs { Host } {
+    if schema.is_empty() { return }
+    if !schema_present(schema) { return }
+    let keys = schema_list_keys(schema)
+    for key_raw in keys {
+        let key = key_raw.clone()
+        if key == "custom-keybindings" { continue }
+        if key.ends_with("-static") { continue }
+        if kind == "obs" && !key.ends_with("-keybinding") { continue }
+        let meta = key_meta_parse(key_meta(schema, key))
+        if meta.type_name != "as" && meta.type_name != "s" { continue }
+        let accels: Vec<str> = []
+        let raw_val = ""
+        if meta.type_name == "as" {
+            let vals = gs_get_strv(schema, key, path)
+            for a in vals {
+                if !a.trim().is_empty() { accels.push(a.clone()) }
+            }
+            raw_val = std.text.join(accels, "\n")
+        } else {
+            let s = gs_get_or(schema, key, path).trim()
+            if !s.is_empty() {
+                accels.push(s.clone())
+                raw_val = s
+            }
+        }
+        let include_empty = !accels.is_empty() || kind == "obs" || !meta.default.trim().is_empty() || key.starts_with("switch-to-workspace-") || key.starts_with("move-to-workspace-")
+        if !include_empty { continue }
+        let title = known_title(kind, key)
+        let (protected, reason) = protected_reason_for(key)
+        let category = if kind == "wm" {
+            if key.starts_with("switch-to-workspace") || key.starts_with("move-to-workspace") { "Workspaces".clone() } else { "Windows".clone() }
+        } else if kind == "shell" {
+            "GNOME Shell".clone()
+        } else if kind == "media" {
+            "Media keys".clone()
+        } else if kind == "obs" {
+            "Obsidian".clone()
+        } else {
+            "Other".clone()
+        }
+        let owner = if kind == "obs" { "Obsidian extension".clone() } else if kind == "shell" { "GNOME Shell".clone() } else if kind == "media" { "GNOME media keys".clone() } else { "GNOME window manager".clone() }
+        let scope = if kind == "obs" && key == "dismiss-keybinding" { "Overlay (while dashboard/media/help open)".clone() } else { "Global".clone() }
+        let description = if path.is_empty() { "Source: ${schema} → ${key}" } else { "Source: ${schema} at ${path} → ${key}" }
+        out.push(ShortcutInfo {
+            id: shortcut_id_for(kind, key.clone(), path.clone()),
+            title, category, owner, scope,
+            schema: schema.clone(), key, path: path.clone(), type_name: meta.type_name,
+            protected, protected_reason: reason, description,
+        })
+    }
+}
+
+fn add_custom_shortcuts(mut out: Vec<ShortcutInfo>, tp: str) needs { Host } {
+    let schema = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
+    if !schema_present(schema) { return }
+    let paths = gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "")
+    for p in paths {
+        let name = gs_get_or(schema, "name", p).trim()
+        let binding = gs_get_or(schema, "binding", p).trim()
+        if binding.is_empty() && name.is_empty() { continue }
+        let title = if name.is_empty() { "Custom shortcut".clone() } else { sanitize_field(name) }
+        let id = shortcut_id_for("custom", "binding", p)
+        let meta = key_meta_parse(key_meta(schema, "binding"))
+        let type_name = if meta.type_name.is_empty() { "s".clone() } else { meta.type_name }
+        out.push(ShortcutInfo {
+            id, title, category: "Custom shortcuts".clone(),
+            owner: "Custom shortcut (media-keys)".clone(),
+            scope: "Global".clone(),
+            schema: schema.clone(), key: "binding".clone(), path: p.clone(),
+            type_name, protected: false, protected_reason: "".clone(),
+            description: "Source: ${schema} at ${p} → binding (command string is preserved untouched)",
+        })
+    }
+}
+
+pub fn list_shortcuts(ext_schema: str, tp: str) -> Vec<ShortcutInfo> needs { Host } {
+    let out: Vec<ShortcutInfo> = []
+    add_schema_shortcuts(mut out, "wm", WM_SCHEMA, "", ext_schema)
+    add_schema_shortcuts(mut out, "shell", SHELL_SCHEMA, "", ext_schema)
+    add_schema_shortcuts(mut out, "obs", ext_schema, "", ext_schema)
+    add_schema_shortcuts(mut out, "media", MEDIA_SCHEMA, "", ext_schema)
+    add_custom_shortcuts(mut out, tp)
+    out
+}
+
+pub fn shortcut_view(info: ShortcutInfo) -> ShortcutView needs { Host } {
+    let accels: Vec<str> = []
+    let raw_val = ""
+    if info.type_name == "as" {
+        let vals = gs_get_strv(info.schema, info.key, info.path)
+        for a in vals {
+            if !a.trim().is_empty() { accels.push(a.clone()) }
+        }
+        raw_val = std.text.join(accels, "\n")
+    } else {
+        let s = gs_get_or(info.schema, info.key, info.path).trim()
+        if !s.is_empty() {
+            accels.push(s.clone())
+            raw_val = s
+        }
+    }
+    let canonical: Vec<str> = []
+    for a in accels {
+        let c = canonical_accel(a) ?? a.trim().clone()
+        if !c.is_empty() { canonical.push(c) }
+    }
+    ShortcutView {
+        info: info.clone(),
+        accels,
+        canonical,
+        value: raw_val,
+        was_set: gs_user_set(info.schema, info.key, info.path),
+    }
+}
+
+pub fn shortcut_views(ext_schema: str, tp: str) -> Vec<ShortcutView> needs { Host } {
+    let views: Vec<ShortcutView> = []
+    for info in list_shortcuts(ext_schema, tp) {
+        views.push(shortcut_view(info))
+    }
+    views
+}
+
+pub fn find_shortcut(list: Vec<ShortcutInfo>, id: str) -> Option<ShortcutInfo> {
+    for info in list {
+        if info.id == id { return .Some(info.clone()) }
+    }
+    .None
+}
+
+pub fn collisions(views: Vec<ShortcutView>) -> Vec<ConflictPair> {
+    let out: Vec<ConflictPair> = []
+    let n = views.len()
+    for i in 0..n {
+        for j in (i + 1u64)..n {
+            let a = views[i]
+            let b = views[j]
+            for acc in a.canonical {
+                if b.canonical.contains(acc) {
+                    out.push(ConflictPair {
+                        accel: acc.clone(),
+                        a_id: a.info.id.clone(), a_title: a.info.title.clone(),
+                        b_id: b.info.id.clone(), b_title: b.info.title.clone(),
+                    })
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn conflict_for(views: Vec<ShortcutView>, target_id: str, proposed_canonical: str) -> Option<ShortcutView> {
+    for v in views {
+        if v.info.id == target_id { continue }
+        if v.canonical.contains(proposed_canonical) {
+            return .Some(v.clone())
+        }
+    }
+    .None
+}
+
+pub fn views_with_pending(views: Vec<ShortcutView>, pending: Vec<PendingChange>) -> Vec<ShortcutView> {
+    let out: Vec<ShortcutView> = []
+    for v in views {
+        let nv = v.clone()
+        for pc in pending {
+            if pc.id == nv.info.id {
+                let accels = parse_value_lines(pc.proposed)
+                nv.value = pc.proposed.clone()
+                nv.accels = accels
+                let canon: Vec<str> = []
+                for a in nv.accels { canon.push(canonical_accel_pure(a) ?? a.trim().clone()) }
+                nv.canonical = canon
+            }
+        }
+        out.push(nv)
+    }
+    out
+}
+
+pub fn parse_value_lines(value: str) -> Vec<str> {
+    let accels: Vec<str> = []
+    if value.is_empty() { return accels }
+    for a in value.split("\n") {
+        if !a.trim().is_empty() { accels.push(a.clone()) }
+    }
+    accels
+}
+
+pub fn accels_value(accels: Vec<str>) -> str {
+    std.text.join(accels, "\n")
+}
+
+pub fn shortcut_value_from_accels(info: ShortcutInfo, accels: Vec<str>) -> str {
+    if info.type_name == "as" {
+        return std.text.join(accels, "\n")
+    }
+    if accels.len() == 0 { return "" }
+    accels[0].clone()
+}
+
+pub fn shortcut_reference_text(views: Vec<ShortcutView>, conflicts: Vec<ConflictPair>) -> str needs { Host } {
+    let text = "Obsidian Settings — shortcut reference\n"
+    text.push("Generated: ${timestamp()}\n")
+    text.push("Note: compositor- or application-internal bindings may not be fully discoverable through GSettings. Hardware media-key fallback keys (*-static) are intentionally read-only and not listed here.\n\n")
+    let current_category = ""
+    for v in views {
+        if v.info.category != current_category {
+            current_category = v.info.category.clone()
+            text.push("\n[${current_category}]\n")
+        }
+        let except = if v.info.protected { " (protected, read-only — ${v.info.protected_reason})" } else { "" }
+        let acc = if v.accels.len() == 0 { "(none)".clone() } else { std.text.join(v.accels, ", ") }
+        text.push("${v.info.title}: ${acc}\n  owner: ${v.info.owner}; scope: ${v.info.scope}${except}\n")
+    }
+    text.push("\nCollisions among discoverable global bindings:\n")
+    if conflicts.len() == 0 {
+        text.push("  none among discoverable GSettings bindings\n")
+    } else {
+        for c in conflicts {
+            text.push("  ${c.accel}: ${c.a_title} ↔ ${c.b_title}\n")
+        }
+    }
+    text
+}

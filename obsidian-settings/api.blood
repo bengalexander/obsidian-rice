@@ -1,0 +1,988 @@
+namespace obsidian_settings
+
+fn page_icon(page: str) -> str {
+    if page == "Overview" { return "go-home-symbolic" }
+    if page == "Appearance" { return "applications-graphics-symbolic" }
+    if page == "Status bar" { return "preferences-desktop-display-symbolic" }
+    if page == "Dashboard" { return "preferences-system-symbolic" }
+    if page == "Media" { return "audio-x-generic-symbolic" }
+    if page == "Terminal" { return "utilities-terminal-symbolic" }
+    if page == "Shortcuts" { return "input-keyboard-symbolic" }
+    if page == "Workspaces" { return "view-grid-symbolic" }
+    if page == "Performance" { return "utilities-system-monitor-symbolic" }
+    "document-save-symbolic"
+}
+
+fn page_description(page: str) -> str {
+    if page == "Overview" { return "Real status of Obsidian, the GNOME session, extensions and managed components on this machine." }
+    if page == "Appearance" { return "Wallpaper, fonts, colour scheme, clock format and honest availability of theme controls." }
+    if page == "Status bar" { return "Obsidian panel islands, clock display and fixed geometry from the deployed extension." }
+    if page == "Dashboard" { return "Hover control centre behaviour, Caffeine preference versus runtime state, and fixed widgets." }
+    if page == "Media" { return "Super+M media overlay settings, MPRIS observation and CAVA visualiser controls." }
+    if page == "Terminal" { return "GNOME Terminal Obsidian profile settings, shell status and a read-only Debian branding preview." }
+    if page == "Shortcuts" { return "Discoverable active keyboard bindings with capture, collision detection and protected controls." }
+    if page == "Workspaces" { return "Fixed workspace count, dynamic mode and coupled shortcut dependencies." }
+    if page == "Performance" { return "Read-only resource sampling while this page is visible, power profile and managed component health." }
+    return "Snapshots, transactional history, import/export and recovery for managed Obsidian settings."
+}
+
+fn section_for(d: SettingDesc) -> str {
+    if d.id == "appearance.wallpaper" || d.id == "appearance.color_scheme" || d.id == "appearance.clock_format" { return "Wallpaper & colour" }
+    if d.id == "appearance.ui_font" || d.id == "appearance.mono_font" || d.id == "appearance.animations" || d.id == "appearance.text_scaling" { return "Typography & motion" }
+    if d.page == "Status bar" { return "Status bar" }
+    if d.page == "Dashboard" && (d.id == "dashboard.caffeine_default_on" || d.id == "dashboard.caffeine_runtime" || d.id == "dashboard.caffeine_enabled") { return "Caffeine" }
+    if d.page == "Dashboard" { return "Hover dashboard" }
+    if d.page == "Media" { return "Media overlay & visualiser" }
+    if d.page == "Terminal" && (d.id == "terminal.open_test" || d.id == "terminal.primary" || d.id == "terminal.kitty" || d.id == "terminal.shell" || d.id == "terminal.profile" || d.id == "terminal.branding") { return "Terminal & shell" }
+    if d.page == "Terminal" { return "GNOME Terminal profile" }
+    if d.page == "Workspaces" { return "Workspace configuration" }
+    if d.page == "Performance" { return "Power & managed components" }
+    if d.page == "Backup" && (d.id == "backup.adoption" || d.id == "backup.last_verified" || d.id == "backup.journal" || d.id == "backup.retention" || d.id == "backup.location") { return "Backup status" }
+    if d.page == "Backup" { return "Backup & history actions" }
+    if d.page == "Appearance" { return "Theme, lock screen & limitations" }
+    return "Settings"
+}
+
+fn section_subtitle(section: str) -> str {
+    if section == "Wallpaper & colour" { return "Native settings applied live; imported wallpapers are validated copies." }
+    if section == "Typography & motion" { return "Native GNOME interface settings." }
+    if section == "Caffeine" { return "The preference and the session runtime observation are kept distinct." }
+    if section == "Hover dashboard" { return "Changes apply live where the extension reads the key per interaction, otherwise after extension reload/login." }
+    if section == "Media overlay & visualiser" { return "The extension starts CAVA only while the overlay is open; playback is never interrupted by saving settings." }
+    if section == "Terminal & shell" { return "GNOME Terminal profile is the deployed primary terminal; Kitty is not installed." }
+    if section == "Workspace configuration" { return "Fixed count, dynamic mode and coupled shortcut planning." }
+    if section == "Power & managed components" { return "Volatile power profile and read-only component status." }
+    if section == "Backup & history actions" { return "Every mutation is snapshotted, journaled, verified and reversible." }
+    if section == "Backup status" { return "Local user-only storage under the XDG data directory." }
+    if section == "Theme, lock screen & limitations" { return "Unsupported controls are shown honestly rather than as fake switches." }
+    ""
+}
+
+fn emit_setting_line(id: str, kind: str, title: str, desc: str, value: str, live: str, pending: str, status: str, writable: bool, min: i64, max: i64, step: i64, options: str, unit: str, scope: str, error: str, extra: str) -> str {
+    let w = if writable { "1" } else { "0" }
+    "setting\t${id}\t${kind}\t${sanitize_field(title)}\t${sanitize_field(desc)}\t${sanitize_field(value)}\t${sanitize_field(live)}\t${sanitize_field(pending)}\t${status}\t${w}\t${min}\t${max}\t${step}\t${sanitize_field(options)}\t${sanitize_field(unit)}\t${sanitize_field(scope)}\t${sanitize_field(error)}\t${sanitize_field(extra)}"
+}
+
+fn action_extra(id: str) -> str {
+    if id == "workspaces.shortcuts_link" { return "nav:Shortcuts" }
+    if id == "performance.power_settings_link" { return "settings:power" }
+    id.clone()
+}
+
+fn descriptor_model_line(st: State, d: SettingDesc) -> str needs { Host } {
+    let live = "".clone()
+    let pending_value = "".clone()
+    let status = "current".clone()
+    let error_text = "".clone()
+    let writable = resolve_writable(d)
+    let extra = "".clone()
+    if d.kind == "readout" || d.backend == "readout" {
+        live = readout_value(d.id, st.ext_schema, st.tp)
+        if d.backend == "readout" && live == "Unavailable — see description" {
+            live = if d.schema.is_empty() && (d.id.starts_with("statusbar.") || d.id.starts_with("dashboard.") || d.id.starts_with("media.")) && (d.id != "dashboard.caffeine_runtime" && d.id != "dashboard.caffeine_enabled" && d.id != "media.cava_status" && d.id != "media.players" && d.id != "media.preferred_player" && d.id != "media.rendering") {
+                "Unavailable — Obsidian extension settings schema not discovered".clone()
+            } else {
+                "Unavailable".clone()
+            }
+        }
+        if live.starts_with("Unavailable") { status = "unavailable".clone() }
+    } else if d.backend == "action" {
+        live = ""
+    } else if d.backend == "link" {
+        live = ""
+        extra = action_extra(d.id)
+    } else if d.backend == "action" {
+        live = ""
+    } else if d.backend == "powerprofile" {
+        let active = parse_kv(power_info(), "active")
+        if active.is_empty() { live = "Unavailable".clone(); status = "unavailable".clone(); writable = false } else { live = active }
+    } else if d.backend == "wallpaper" {
+        live = wallpaper_value()
+        if live == "Unavailable" { status = "unavailable".clone(); writable = false } else { extra = expand_home_path(live) }
+    } else {
+        if d.schema.is_empty() || d.key.is_empty() || (d.schema == TERM_SCHEMA && d.path.is_empty()) || !schema_present(d.schema) {
+            live = "Unavailable".clone()
+            status = "unavailable".clone()
+            writable = false
+        } else {
+            live = gs_get_or(d.schema, d.key, d.path)
+            if live.is_empty() { live = "".clone() }
+        }
+    }
+    let value = live.clone()
+    let has_pending = false
+    for pc in st.pending {
+        if pc.id == d.id {
+            has_pending = true
+            pending_value = pc.proposed.clone()
+            value = pc.proposed.clone()
+            if current_value_for_id(st.ext_schema, st.tp, d.id) is .Some(cur) {
+                if cur.0 != pc.base {
+                    status = "conflict".clone()
+                    error_text = "External change detected: live is '${cur.0}', draft was based on '${pc.base}'. Reload the page or discard before applying."
+                } else {
+                    status = "pending".clone()
+                }
+            } else {
+                status = "pending".clone()
+            }
+            break
+        }
+    }
+    if !has_pending {
+        if st.last_verified.contains(d.id) && status == "current" {
+            status = "verified".clone()
+        }
+    }
+    if d.kind == "action" { extra = d.id.clone() }
+    emit_setting_line(d.id, d.kind, d.title, d.description, value, live, pending_value, status, writable, d.min, d.max, d.step, d.options, d.unit, d.apply_scope, error_text, extra)
+}
+
+fn component_line(id: str, title: str, value: str, detail: str, state: str, jump: str) -> str {
+    emit_setting_line(id, "component", title, detail, value, value, "", state, false, 0, 0, 0, "", "", "Observed", "", jump)
+}
+
+fn metric_line(id: str, title: str, value: str, detail: str) -> str {
+    emit_setting_line(id, "metric", title, detail, value, value, "", "current", false, 0, 0, 0, "", "", "Read-only", "", "")
+}
+
+fn overview_model(st: State) -> str needs { Host } {
+    let text = ""
+    line_push(mut text, "section\tSystem\tLive read-only discovery from the running session.")
+    let sys = st.sysinfo
+    line_push(mut text, metric_line("overview.app", "Obsidian Settings", "${APP_VERSION} (Blood 0.0.23)", "Native GTK4/Libadwaita front end with Blood-owned settings logic."))
+    line_push(mut text, metric_line("overview.os", "Operating system", sysinfo_value(sys, "os"), "From /etc/os-release (read-only; never modified by this app)."))
+    line_push(mut text, metric_line("overview.shell", "GNOME Shell", sysinfo_value(sys, "gnome_shell"), "Desktop shell version reported by the installed gnome-shell binary."))
+    let session_type = sysinfo_value(sys, "session")
+    let desktop = sysinfo_value(sys, "desktop")
+    line_push(mut text, metric_line("overview.session", "Session", "${session_type} · ${desktop}", "Display server and desktop session from the environment."))
+    line_push(mut text, metric_line("overview.kernel", "Kernel", sysinfo_value(sys, "kernel"), "Informational only; boot, kernel and firmware settings are out of scope."))
+    let gtk = sysinfo_value(sys, "gtk")
+    let adw = sysinfo_value(sys, "adwaita")
+    line_push(mut text, metric_line("overview.toolkit", "Toolkit", "GTK ${gtk} · Libadwaita ${adw}", "Runtime toolkit versions used by this native application."))
+    let term_path = which("gnome-terminal") ?? ""
+    if term_path.is_empty() {
+        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "Unavailable — GNOME Terminal not found", "The deployed rice expects GNOME Terminal as the primary terminal."))
+    } else {
+        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "GNOME Terminal", "Kitty is not installed on this machine; the actual GNOME Terminal profile is managed on the Terminal page."))
+    }
+    if st.repo_revision.is_empty() {
+        line_push(mut text, metric_line("overview.revision", "Configuration revision", "unknown", "Install metadata does not record a rice repository revision. Shown as unknown rather than guessed."))
+    } else {
+        line_push(mut text, metric_line("overview.revision", "Configuration revision", st.repo_revision.clone(), "Recorded by the local install script from the rice repository."))
+    }
+    line_push(mut text, metric_line("overview.store", "Snapshot store", snapshot_summary_text(), display_home_path(data_dir())))
+
+    // ---- Components ----------------------------------------------------
+    line_push(mut text, "")
+    line_push(mut text, "section\tComponent status\tObserved from the running session; package presence alone is never treated as proof.")
+    let obs_status = extension_status(st.ext_schema)
+    let obs_state = if st.ext_schema.is_empty() { "error".clone() } else if obs_status.contains("enabled") && obs_status.contains("compatible") { "ok".clone() } else if obs_status.contains("enabled") { "warn".clone() } else { "warn".clone() }
+    line_push(mut text, component_line("overview.ext.obsidian", "Obsidian Shell extension", obs_status, "Provides panel islands, Dynamic Island clock, hover dashboard, media overlay and help overlay.", obs_state, "nav:Status bar"))
+    let exts = discover_extensions()
+    if st.lock_uuid.is_empty() {
+        line_push(mut text, component_line("overview.ext.lock", "Lock screen extension", "Not discovered", "No Obsidian lock-screen extension metadata was found in the user extension directory.", "unavailable", ""))
+    } else if find_lock_ext(exts.clone()) is .Some(lk) {
+        let state = if lk.state.contains("enabled") { "ok".clone() } else { "warn".clone() }
+        line_push(mut text, component_line("overview.ext.lock", "Lock screen extension", "${lk.uuid}: ${lk.state}", "Lock-screen styling and wallpaper only; authentication and lock policy are not touched.", state, ""))
+    }
+    if st.gdm_uuid.is_empty() {
+        line_push(mut text, component_line("overview.ext.gdm", "GDM greeter extension", "Not discovered", "No Obsidian GDM greeter extension metadata was found under the system extension directory.", "unavailable", ""))
+    } else if find_gdm_ext(exts) is .Some(gd) {
+        line_push(mut text, component_line("overview.ext.gdm", "GDM greeter extension", "${gd.uuid}: ${gd.state}", "System-level greeter wallpaper extension (session-modes gdm); shown read-only.", "ok", ""))
+    }
+    let panel_on = gs_get_or(st.ext_schema, "panel-enabled", "") == "true"
+    let dash_on = gs_get_or(st.ext_schema, "dashboard-enabled", "") == "true"
+    let bar_val = if st.ext_schema.is_empty() { "Unavailable — extension schema not discovered".clone() } else if panel_on && dash_on { "Panel islands on · hover dashboard on".clone() } else if panel_on { "Panel islands on · dashboard off".clone() } else if dash_on { "Panel off · dashboard unavailable without panel".clone() } else { "Panel islands off · dashboard off".clone() }
+    let bar_state = if st.ext_schema.is_empty() { "unavailable".clone() } else if panel_on { "ok".clone() } else { "warn".clone() }
+    line_push(mut text, component_line("overview.statusbar", "Status bar & hover dashboard", bar_val, "Component enable keys are read by the extension when enabled; other appearance options are fixed in its stylesheet.", bar_state, "nav:Status bar"))
+    let caf_runtime = readout_value("dashboard.caffeine_runtime", st.ext_schema, st.tp)
+    let caf_default = if st.ext_schema.is_empty() { "unavailable".clone() } else { gs_get_or(st.ext_schema, "caffeine-default-on", "") }
+    let caf_active = caf_runtime.contains("active (session-wide") || caf_runtime.contains("inhibitor active")
+    let caf_val = if st.ext_schema.is_empty() && caf_default == "unavailable" { "Unavailable".clone() } else if caf_active { "Idle inhibitor active · start-on default ${caf_default}".clone() } else { "Idle inhibitor inactive · start-on default ${caf_default}".clone() }
+    line_push(mut text, component_line("overview.caffeine", "Caffeine integration", caf_val, "Preference (caffeine-default-on) and session runtime inhibition are distinct; no duplicate inhibitor is ever acquired by this app.", if st.ext_schema.is_empty() { "unavailable".clone() } else { "ok".clone() }, "nav:Dashboard"))
+    let media_on = if st.ext_schema.is_empty() { "unavailable".clone() } else { gs_get_or(st.ext_schema, "media-enabled", "") }
+    let players = mpris_players()
+    let cava_path = which("cava") ?? ""
+    let media_val = if st.ext_schema.is_empty() { "Unavailable — extension schema not discovered".clone() } else {
+        let p = if players.len() == 0 { "no MPRIS players".clone() } else { "${players.len()}+ on session bus" }
+        let c = if cava_path.is_empty() { "CAVA missing".clone() } else { "CAVA installed".clone() }
+        "Media overlay ${media_on} · ${c} · ${p}".clone()
+    }
+    line_push(mut text, component_line("overview.media", "Media dashboard & visualiser", media_val, "MPRIS players are observed read-only; CAVA runs only while the overlay is open and is never started by this app.", if st.ext_schema.is_empty() { "unavailable".clone() } else if cava_path.is_empty() { "warn".clone() } else { "ok".clone() }, "nav:Media"))
+    let ff = which("fastfetch") ?? ""
+    let term_val = if term_path.is_empty() { "GNOME Terminal missing".clone() } else if ff.is_empty() { "GNOME Terminal present · Fastfetch missing".clone() } else { "GNOME Terminal present · Fastfetch present".clone() }
+    line_push(mut text, component_line("overview.terminal_status", "Terminal & branding", term_val, "Active profile settings are managed on the Terminal page; shell and prompt files are reported read-only.", if term_path.is_empty() { "error".clone() } else { "ok".clone() }, "nav:Terminal"))
+    let all_sh = list_shortcuts(st.ext_schema, st.tp)
+    let views = shortcut_views(st.ext_schema, st.tp)
+    let cols = collisions(views)
+    let sh_state = if cols.len() > 0 { "warn".clone() } else { "ok".clone() }
+    let sh_val = "${all_sh.len()} discoverable bindings · ${cols.len()} collision(s)".clone()
+    line_push(mut text, component_line("overview.shortcuts", "Shortcuts", sh_val, "Compositor- and application-internal bindings may not be fully discoverable; hardware media-key fallback keys are read-only.", sh_state, "nav:Shortcuts"))
+    let ws_count_raw = gs_get_or(WMPREF_SCHEMA, "num-workspaces", "")
+    let ws_count = if ws_count_raw.is_empty() { "?".clone() } else { ws_count_raw }
+    let ws_dynamic = gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "")
+    let ws_val = if ws_dynamic == "true" { "Dynamic workspaces (fixed count ${ws_count} stored)".clone() } else { "Fixed workspaces · count ${ws_count}".clone() }
+    line_push(mut text, component_line("overview.workspaces", "Workspaces", ws_val, "Workspace count changes plan coupled switch/move bindings only when accelerators are free and confirmed.", "ok", "nav:Workspaces"))
+    line_push(mut text, component_line("overview.optional", "Optional utilities detected", shell_accessibility_present(st.ext_schema), "Detected from the deployed extension schema and settings; absent utilities are not presented as available.", "ok", ""))
+    let latest_snap = snapshot_summary_text()
+    line_push(mut text, component_line("overview.snapshot", "Latest snapshot", latest_snap, "Protected adoption baseline and manual snapshots are never auto-deleted; automatic rollback snapshots are pruned to bounded limits.", "ok", "nav:Backup"))
+    line_push(mut text, component_line("overview.last_tx", "Last verified transaction", last_verified_summary(), "Every commit is verified by read-back; rolled-back or recovery-required transactions appear in change history.", if st.last_commit_id.is_empty() { "warn".clone() } else { "ok".clone() }, "nav:Backup"))
+
+    // ---- Drift & limitations -------------------------------------------
+    line_push(mut text, "")
+    line_push(mut text, "section\tDrift & limitations\tDifferences from the original specification in the running rice; never repaired automatically.")
+    if which("kitty") is .None {
+        line_push(mut text, component_line("overview.drift.kitty", "Kitty replaced by GNOME Terminal", "Running rice uses GNOME Terminal", "The original specification listed Kitty; this machine has no Kitty installation and Super+Q launches GNOME Terminal. Terminal settings target the actual GNOME Terminal profile.", "warn", "nav:Terminal"))
+    }
+    let caf_enabled_effect = if st.ext_schema.is_empty() { false } else { schema_keys_contains(st.ext_schema, "caffeine-enabled") }
+    if caf_enabled_effect {
+        line_push(mut text, component_line("overview.drift.caffeine_key", "Unused extension key", "caffeine-enabled exists in schema but is not read", "The deployed extension always builds the Caffeine pill; this app shows the key as a read-only note instead of a misleading switch.", "warn", "nav:Dashboard"))
+    }
+    line_push(mut text, component_line("overview.drift.appearance", "Appearance controls unavailable", "Palette · island geometry · widget ordering", "The deployed extensions expose no safe live keys for these; GNOME Shell cannot be restarted under Wayland from an app, so no fake controls are provided.", "warn", "nav:Appearance"))
+    if cols.len() > 0 {
+        let names = ""
+        for c in cols {
+            if !names.is_empty() { names.push("; ") }
+            names.push("${c.accel}: ${c.a_title} ↔ ${c.b_title}")
+        }
+        line_push(mut text, component_line("overview.drift.conflicts", "Pre-existing shortcut collisions", names, "Observed in the baseline and not modified automatically. Open Shortcuts to review and reassign explicitly.", "warn", "nav:Shortcuts"))
+    }
+    if journal_load() is .Some(j) {
+        line_push(mut text, component_line("overview.drift.journal", "Incomplete transaction journal", "Transaction ${j.tx_id} requires review", "No write is replayed automatically. Open Backup and choose Recover interrupted transaction to review the recorded before-state.", "error", "nav:Backup"))
+    }
+    let conflicts = pending_conflict_lines(st)
+    if conflicts.len() > 0 {
+        line_push(mut text, component_line("overview.drift.pending", "Draft conflicts with external edits", "${conflicts.len()} pending setting(s) changed externally", "The draft is preserved but Apply is blocked. Reload the page or discard the conflicting draft.", "error", ""))
+    }
+
+    // ---- Actions -------------------------------------------------------
+    line_push(mut text, "")
+    line_push(mut text, "section\tActions\tRead-only diagnostics and navigation.")
+    let diag = action_desc("overview.run_diagnostics", "Overview", "Run diagnostics", "Collect a read-only, sanitised diagnostic summary of app, OS, session, extensions, shortcuts and configuration health in the background. It never disconnects networks, changes power state or reads personal files.", "diagnostics status health")
+    line_push(mut text, descriptor_model_line(st, diag))
+    let copy = action_desc("overview.copy_diagnostics", "Overview", "Copy diagnostic summary", "Copy the same sanitised diagnostic summary to the clipboard for pasting into a bug report. Home paths are shortened and no username, hostname, tokens or personal content are included.", "copy diagnostics clipboard report")
+    line_push(mut text, descriptor_model_line(st, copy))
+    let open_cfg = action_desc("overview.open_config", "Overview", "Open configuration folder", "Open the app's local snapshot and journal folder with the default file manager.", "open folder data snapshots")
+    line_push(mut text, descriptor_model_line(st, open_cfg))
+    if !st.repo_path.is_empty() {
+        let open_repo = action_desc("overview.open_repo", "Overview", "Open project folder", "Open the recorded Obsidian rice repository folder with the default file manager.", "open project repo folder")
+        line_push(mut text, descriptor_model_line(st, open_repo))
+    }
+    let hist = action_desc("overview.history", "Overview", "View change history", "Display committed, rolled-back and recovery-required transactions recorded by this app.", "history transactions log")
+    line_push(mut text, descriptor_model_line(st, hist))
+    text
+}
+
+fn page_model(mut st: State, page: str) -> str needs { Host } {
+    let text = ""
+    line_push(mut text, "page\t${page}\t${page_description(page)}")
+    if page == "Overview" {
+        let body = overview_model(st)
+        if !body.is_empty() { text.push("\n") }
+        text.push(body)
+        return text
+    }
+    if page == "Shortcuts" {
+        line_push(mut text, "mode\tshortcuts")
+        return text
+    }
+    let descs = page_settings(st.ext_schema, st.tp, page)
+    let current_section = ""
+    for d in descs {
+        let sec = section_for(d)
+        if sec != current_section {
+            current_section = sec.clone()
+            line_push(mut text, "section\t${sec}\t${section_subtitle(sec)}")
+        }
+        line_push(mut text, descriptor_model_line(st, d))
+    }
+    if page == "Backup" {
+        line_push(mut text, "snapshots\t1")
+    }
+    text
+}
+
+fn overview_action_model_line(st: State, id: str, title: str, description: str) -> str needs { Host } {
+    let d = action_desc(id, "Overview", title, description, "")
+    descriptor_model_line(st, d)
+}
+
+pub fn pending_status_text(st: State) -> str needs { Host } {
+    let conflicts = pending_conflict_lines(st)
+    let undo_available = if latest_commit() is .Some(_) { "1" } else { "0" }
+    let journal = if journal_load() is .Some(j) { j.tx_id } else { "".clone() }
+    let plan_token = st.plan.token
+    "status\t${st.pending.len()}\t${conflicts.len()}\t${undo_available}\t${st.last_commit_id}\t${journal}\t${plan_token}"
+}
+
+fn plan_lines(p: Plan, selectable: bool) -> str {
+    let text = ""
+    let sel = if selectable { "1" } else { "0" }
+    line_push(mut text, "plan\t${p.token}\t${p.kind}\t${sanitize_field(p.title)}\t${sel}")
+    if !p.warning.is_empty() {
+        for w in p.warning.split("\n") {
+            if !w.is_empty() { line_push(mut text, "warning\t${sanitize_field(w)}") }
+        }
+    }
+    for ch in p.changes {
+        let en = if ch.enabled { "1" } else { "0" }
+        line_push(mut text, "change\t${ch.id}\t${sanitize_field(ch.title)}\t${sanitize_field(ch.current)}\t${sanitize_field(ch.proposed)}\t${sanitize_field(ch.scope)}\t${en}\t${sanitize_field(ch.note)}")
+    }
+    text
+}
+
+fn outcome_lines(o: TxOutcome) -> str {
+    let text = ""
+    let ver = if o.verified { "1" } else { "0" }
+    line_push(mut text, "result\t${o.status}\t${o.tx_id}\t${ver}\t${sanitize_field(o.message)}")
+    for ch in o.changes {
+        let before = if ch.before.value.is_empty() && !ch.before.was_set { "(unset)".clone() } else { sanitize_field(ch.before.value) }
+        let after = if ch.after.value.is_empty() && !ch.after.was_set { "(unset)".clone() } else { sanitize_field(ch.after.value) }
+        line_push(mut text, "change\t${ch.id}\t${sanitize_field(ch.title)}\t${before}\t${after}\t${sanitize_field(ch.scope)}")
+    }
+    if !o.conflict_ids.is_empty() {
+        for line in o.conflict_ids.split("\n") {
+            if !line.is_empty() { line_push(mut text, "undo_conflict\t${sanitize_field(line)}") }
+        }
+    }
+    text
+}
+
+// ---------------------------------------------------------------- exports
+
+@export("obs_new")
+pub fn obs_new() -> u64 needs { Host } {
+    let st = new_state()
+    match std.hot.try_box_new<State>(move st) {
+        .Ok(h) => h,
+        .Err(_) => 0u64,
+    }
+}
+
+@export("obs_free")
+pub fn obs_free(handle: u64) -> i32 {
+    if handle == 0u64 { return 0i32 }
+    if std.hot.try_box_drop<State>(handle) { 1i32 } else { 0i32 }
+}
+
+@export("obs_frame")
+pub fn obs_frame(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let t = ""
+        line_push(mut t, "app\t${APP_VERSION}\t0.0.23")
+        for i in 0..PAGES.len() {
+            let p = PAGES[i]
+            line_push(mut t, "page\t${i}\t${p}\t${page_icon(p)}\t${sanitize_field(page_description(p))}")
+        }
+        line_push(mut t, "info\tdata_dir\t${sanitize_field(display_home_path(data_dir()))}")
+        line_push(mut t, "info\trepo\t${sanitize_field(display_home_path(st.repo_path))}")
+        line_push(mut t, "info\trevision\t${sanitize_field(st.repo_revision)}")
+        line_push(mut t, "info\tadoption\t${sanitize_field(load_adoption_summary())}")
+        line_push(mut t, pending_status_text(st))
+        t
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_status")
+pub fn obs_status(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str { pending_status_text(st) }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_page")
+pub fn obs_page(handle: u64, page: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let p = std.text.from_utf8_lossy(page)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str { page_model(mut st, p.clone()) }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_edit")
+pub fn obs_edit(handle: u64, id: [u8], value: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let sid = std.text.from_utf8_lossy(id)
+    let sval = std.text.from_utf8_lossy(value)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let res = pending_edit(mut st, sid.clone(), sval.clone())
+        if res.ok {
+            "ok\t${sanitize_field(res.message)}"
+        } else {
+            "error\t${sanitize_field(res.message)}"
+        }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_shortcuts")
+pub fn obs_shortcuts(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let views = shortcut_views(st.ext_schema, st.tp)
+        let effective = views_with_pending(views.clone(), st.pending)
+        let pairs = collisions(effective.clone())
+        let t = ""
+        for v in effective.clone() {
+            let accels = if v.accels.len() == 0 { "".clone() } else { std.text.join(v.accels, ", ") }
+            let conflict_titles = ""
+            for p in pairs.clone() {
+                if p.a_id == v.info.id {
+                    if !conflict_titles.is_empty() { conflict_titles.push(", ") }
+                    conflict_titles.push(p.b_title.clone())
+                } else if p.b_id == v.info.id {
+                    if !conflict_titles.is_empty() { conflict_titles.push(", ") }
+                    conflict_titles.push(p.a_title.clone())
+                }
+            }
+            let status = "current".clone()
+            let note = ""
+            for pc in st.pending {
+                if pc.id == v.info.id {
+                    if current_value_for_id(st.ext_schema, st.tp, v.info.id) is .Some(cur) {
+                        if cur.0 != pc.base {
+                            status = "conflict".clone()
+                            note = "External change detected; reload or discard"
+                        } else {
+                            status = "pending".clone()
+                            note = "Pending edit"
+                        }
+                    } else {
+                        status = "pending".clone()
+                        note = "Pending edit"
+                    }
+                    break
+                }
+            }
+            if status == "current" && st.last_verified.contains(v.info.id) { status = "verified".clone(); note = "Verified" }
+            let prot = if v.info.protected { "1" } else { "0" }
+            line_push(mut t, "shortcut\t${v.info.id}\t${v.info.category}\t${sanitize_field(v.info.title)}\t${sanitize_field(v.info.owner)}\t${sanitize_field(v.info.scope)}\t${sanitize_field(accels)}\t${prot}\t${sanitize_field(v.info.protected_reason)}\t${sanitize_field(v.info.description)}\t${status}\t${sanitize_field(note)}\t${sanitize_field(conflict_titles)}")
+        }
+        for p in pairs {
+            line_push(mut t, "conflict\t${sanitize_field(p.accel)}\t${sanitize_field(p.a_id)}\t${sanitize_field(p.a_title)}\t${sanitize_field(p.b_id)}\t${sanitize_field(p.b_title)}")
+        }
+        line_push(mut t, "warning\tHardware media-key fallback definitions (*-static), compositor-internal and application-internal bindings may not be fully discoverable; they are not listed as editable. Custom shortcut command strings are preserved untouched.")
+        line_push(mut t, "warning\tEscape always cancels capture. Protected session, power and accessibility shortcuts are read-only. Collision reassignment stages both changes and requires review.")
+        t
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_search")
+pub fn obs_search(handle: u64, query: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let q = std.text.from_utf8_lossy(query)
+    let text = std.hot.try_with_box<State, str>(handle, |st| -> str {
+        let hits = search_all(st, q.clone())
+        let t = ""
+        for h in hits {
+            line_push(mut t, "hit\t${h.page}\t${sanitize_field(h.id)}\t${sanitize_field(h.title)}\t${sanitize_field(h.snippet)}")
+        }
+        if t.is_empty() { "none\t".clone() } else { t }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_shortcut_propose")
+pub fn obs_shortcut_propose(handle: u64, id: [u8], accel: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let sid = std.text.from_utf8_lossy(id)
+    let sacc = std.text.from_utf8_lossy(accel)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let res = shortcut_propose(mut st, sid.clone(), sacc.clone())
+        if res.ok {
+            "ok\t${sanitize_field(res.normalized)}\t${sanitize_field(res.message)}"
+        } else if res.status == "conflict" {
+            let ow = if res.other_writable { "1" } else { "0" }
+            "conflict\t${sanitize_field(res.other_id)}\t${sanitize_field(res.other_title)}\t${sanitize_field(res.other_owner)}\t${sanitize_field(res.other_accel)}\t${ow}\t${sanitize_field(res.message)}"
+        } else {
+            "error\t${sanitize_field(res.message)}"
+        }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_shortcut_reassign")
+pub fn obs_shortcut_reassign(handle: u64, id: [u8], accel: [u8], other: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let sid = std.text.from_utf8_lossy(id)
+    let sacc = std.text.from_utf8_lossy(accel)
+    let sother = std.text.from_utf8_lossy(other)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let res = shortcut_reassign(mut st, sid.clone(), sacc.clone(), sother.clone())
+        if res.ok {
+            "ok\t${sanitize_field(res.normalized)}\t${sanitize_field(res.message)}"
+        } else if res.status == "conflict" {
+            let ow = if res.other_writable { "1" } else { "0" }
+            "conflict\t${sanitize_field(res.other_id)}\t${sanitize_field(res.other_title)}\t${sanitize_field(res.other_owner)}\t${sanitize_field(res.other_accel)}\t${ow}\t${sanitize_field(res.message)}"
+        } else {
+            "error\t${sanitize_field(res.message)}"
+        }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_shortcut_clear")
+pub fn obs_shortcut_clear(handle: u64, id: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let sid = std.text.from_utf8_lossy(id)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let res = shortcut_clear(mut st, sid.clone())
+        if res.ok { "ok\t${sanitize_field(res.message)}" } else { "error\t${sanitize_field(res.message)}" }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_shortcut_reset")
+pub fn obs_shortcut_reset(handle: u64, id: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let sid = std.text.from_utf8_lossy(id)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let res = shortcut_reset(mut st, sid.clone())
+        if res.ok { "ok\t${sanitize_field(res.message)}" } else { "error\t${sanitize_field(res.message)}" }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_discard")
+pub fn obs_discard(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let n = discard_all_pending(mut st)
+        "ok\tDiscarded ${n} pending change(s)".clone()
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_pending_review")
+pub fn obs_pending_review(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        match pending_review(mut st) {
+            .Ok(plan) => plan_lines(plan, false),
+            .Err(msg) => "error\t${sanitize_field(msg)}".clone(),
+        }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+fn apply_pending_impl(mut st: State) -> str needs { Host } {
+    if st.pending.len() == 0 { return "result\terror\t\t0\tNo pending changes to apply".clone() }
+    let conflicts = pending_conflict_lines(st)
+    if conflicts.len() > 0 {
+        let o = TxOutcome { status: "conflict".clone(), message: "External changes were detected for pending settings; resolve conflicts before applying".clone(), conflict_ids: std.text.join(conflicts, "\n") }
+        return outcome_lines(o)
+    }
+    let ops = match expand_pending_all(st) {
+        .Ok(v) => v,
+        .Err(msg) => {
+            let o = TxOutcome { status: "error".clone(), message: msg }
+            return outcome_lines(o)
+        },
+    }
+    let outcome = apply_ops(mut st, ops, "apply", "Apply pending changes")
+    if outcome.status == "committed" {
+        st.pending = []
+    } else if outcome.status == "rolledback" || outcome.status == "recovery_required" {
+        st.last_message = outcome.message.clone()
+    }
+    outcome_lines(outcome)
+}
+
+@export("obs_apply")
+pub fn obs_apply(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str { apply_pending_impl(mut st) }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_undo")
+pub fn obs_undo(handle: u64, force: i32, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let outcome = undo_last(mut st, force != 0)
+        outcome_lines(outcome)
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_history")
+pub fn obs_history(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box<State, str>(handle, |st| -> str {
+        let _ = st
+        history_text()
+    }) ?? "Invalid application state handle"
+    write_output(text, mut out)
+}
+
+fn plan_result_text(res: Result<Plan, str>) -> str {
+    match res {
+        .Ok(plan) => plan_lines(plan, true),
+        .Err(msg) => "error\t${sanitize_field(msg)}".clone(),
+    }
+}
+
+@export("obs_plan_reset_page")
+pub fn obs_plan_reset_page(handle: u64, page: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let p = std.text.from_utf8_lossy(page)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        plan_result_text(plan_reset_page(mut st, p.clone()))
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_plan_reset_all")
+pub fn obs_plan_reset_all(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        plan_result_text(plan_reset_all(mut st))
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_plan_restore")
+pub fn obs_plan_restore(handle: u64, snapshot_id: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let id = std.text.from_utf8_lossy(snapshot_id)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        plan_result_text(plan_restore_snapshot(mut st, id.clone()))
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_plan_import")
+pub fn obs_plan_import(handle: u64, path: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let p = std.text.from_utf8_lossy(path)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        plan_result_text(plan_import(mut st, p.clone()))
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_plan_recover")
+pub fn obs_plan_recover(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        plan_result_text(plan_recover(mut st))
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_plan_apply")
+pub fn obs_plan_apply(handle: u64, token: [u8], selected: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let t = std.text.from_utf8_lossy(token)
+    let sel = std.text.from_utf8_lossy(selected)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        let outcome = apply_plan_selection(mut st, t.clone(), sel.clone())
+        outcome_lines(outcome)
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_plan_cancel")
+pub fn obs_plan_cancel(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        st.plan = Plan {}
+        "ok\tPlan cancelled".clone()
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_snapshots")
+pub fn obs_snapshots(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box<State, str>(handle, |st| -> str {
+        let _ = st
+        let t = ""
+        for s in snapshot_list() {
+            let pin = if s.pinned { "1" } else { "0" }
+            line_push(mut t, "snapshot\t${s.id}\t${sanitize_field(s.label)}\t${s.timestamp}\t${s.kind}\t${pin}\t${s.items.len()}\t${sanitize_field(s.note)}")
+        }
+        t
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_snapshot_create")
+pub fn obs_snapshot_create(handle: u64, label: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let l = std.text.from_utf8_lossy(label).trim()
+    let label_clean = truncate_text(l, 80)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        if !ensure_dirs() { return "error\tCannot create the local configuration folder".clone() }
+        let id = gen_id("snap")
+        let final_label = if label_clean.is_empty() { "Manual snapshot ${now_text()}".clone() } else { label_clean.clone() }
+        let s = Snapshot {
+            version: 1, id: id.clone(), label: final_label.clone(), timestamp: now_text(),
+            kind: "manual".clone(), note: "Manual snapshot of managed settings and shortcuts.".clone(), pinned: false,
+            app_version: APP_VERSION.clone(), rice_revision: st.repo_revision.clone(), created_ms: now_ms(),
+            items: capture_all_items(st.ext_schema, st.tp),
+        }
+        if snapshot_write(s) {
+            "ok\t${id}\t${sanitize_field(final_label)}".clone()
+        } else {
+            "error\tFailed to write snapshot".clone()
+        }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_snapshot_delete")
+pub fn obs_snapshot_delete(handle: u64, id: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let sid = std.text.from_utf8_lossy(id)
+    let text = std.hot.try_with_box<State, str>(handle, |st| -> str {
+        let _ = st
+        let snap = snapshot_load(sid.clone()) ?? return "error\tSnapshot not found".clone()
+        if snap.kind == "adoption" || snap.pinned {
+            return "error\tThe adoption baseline snapshot is protected and cannot be deleted".clone()
+        }
+        if snapshot_delete(sid.clone()) {
+            "ok\tDeleted snapshot ${sid}".clone()
+        } else {
+            "error\tFailed to delete snapshot".clone()
+        }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_snapshot_detail")
+pub fn obs_snapshot_detail(handle: u64, id: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let sid = std.text.from_utf8_lossy(id)
+    let text = std.hot.try_with_box<State, str>(handle, |st| -> str {
+        let _ = st
+        let snap = snapshot_load(sid.clone()) ?? return "error\tSnapshot not found".clone()
+        let t = ""
+        line_push(mut t, "detail\t${sanitize_field(snap.label)}\t${snap.timestamp}\t${snap.kind}\t${sanitize_field(snap.note)}")
+        line_push(mut t, "meta\tapp ${snap.app_version} · rice ${if snap.rice_revision.is_empty() { "unknown" } else { snap.rice_revision.clone() }} · ${snap.items.len()} values")
+        for item in snap.items {
+            let v = truncate_text(item.value, 160)
+            let shown = if v.is_empty() && !item.was_set { "(unset / default)".clone() } else if v.is_empty() { "(empty)".clone() } else { v }
+            line_push(mut t, "item\t${item.id}\t${sanitize_field(item.title)}\t${sanitize_field(shown)}\t${sanitize_field(item.scope)}")
+        }
+        t
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+fn manifest_export_text(st: State) -> (str, str, u32) needs { Host } {
+    let entries: Vec<ManifestEntry> = []
+    let warnings: Vec<str> = []
+    for d in all_settings(st.ext_schema, st.tp) {
+        if d.kind == "readout" || d.kind == "action" || d.kind == "link" || d.backend == "readout" || d.backend == "action" || d.backend == "link" || d.backend == "powerprofile" { continue }
+        if d.backend == "wallpaper" {
+            let v = wallpaper_value()
+            if v == "Unavailable" { warnings.push("Wallpaper unavailable; omitted".clone()); continue }
+            if !wallpaper_path_allowed(v) {
+                warnings.push("Wallpaper path is outside managed/system background locations; omitted from portable export".clone())
+                continue
+            }
+            entries.push(ManifestEntry { id: d.id, value: v })
+            continue
+        }
+        if current_value_for_id(st.ext_schema, st.tp, d.id) is .Some(cur) {
+            entries.push(ManifestEntry { id: d.id, value: cur.0 })
+        }
+    }
+    for v in shortcut_views(st.ext_schema, st.tp) {
+        if v.info.id.starts_with("shortcut:custom:") { continue }
+        if v.info.protected { continue }
+        entries.push(ManifestEntry { id: v.info.id, value: v.value })
+    }
+    warnings.push("Machine-local custom shortcut bindings, commands, volatile power state and personal files are not exported.".clone())
+    let manifest = Manifest {
+        format: "obsidian-settings-export".clone(),
+        version: 1,
+        created: now_text(),
+        app_version: APP_VERSION.clone(),
+        settings: entries.clone(),
+        warnings,
+    }
+    let text = std.json.encode_pretty(manifest)
+    (text, "", entries.len().to_u32())
+}
+
+@export("obs_export")
+pub fn obs_export(handle: u64, path: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let p = std.text.from_utf8_lossy(path).trim()
+    let text = std.hot.try_with_box<State, str>(handle, |st| -> str {
+        if !p.starts_with("/") || p.len() > 512 || p.contains("\n") { return "error\tExport destination must be a local absolute path chosen in the file chooser".clone() }
+        if fs_is_dir(p.clone()) { return "error\tExport destination is a directory".clone() }
+        let (json_text, _, count) = manifest_export_text(st)
+        if fs_write(p.clone(), json_text, "0600") {
+            "ok\tExported ${count} managed settings to ${p}".clone()
+        } else {
+            "error\tFailed to write export file".clone()
+        }
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_external")
+pub fn obs_external(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        st.last_verified = []
+        let conflicts = pending_conflict_lines(st)
+        let t = ""
+        line_push(mut t, "status\t${conflicts.len()}")
+        for line in conflicts { line_push(mut t, "conflict\t${sanitize_field(line)}") }
+        t
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_watch_list")
+pub fn obs_watch_list(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box<State, str>(handle, |st| -> str {
+        let seen: Vec<str> = []
+        let t = ""
+        for d in all_settings(st.ext_schema, st.tp) {
+            if d.schema.is_empty() { continue }
+            if d.backend != "gsettings" && d.backend != "workspace_count" && d.backend != "wallpaper" { continue }
+            if !schema_present(d.schema) { continue }
+            let key = "${d.schema}\t${d.path}"
+            if !seen.contains(key.clone()) {
+                seen.push(key)
+                line_push(mut t, "watch\t${d.schema}\t${d.path}")
+            }
+        }
+        let schemas: Vec<str> = [WM_SCHEMA.clone(), SHELL_SCHEMA.clone(), BG_SCHEMA.clone()]
+        if !st.ext_schema.is_empty() && schema_present(st.ext_schema) { schemas.push(st.ext_schema.clone()) }
+        if schema_present(MEDIA_SCHEMA) { schemas.push(MEDIA_SCHEMA.clone()) }
+        for sc in schemas {
+            let key = "${sc}\t"
+            if !seen.contains(key.clone()) {
+                seen.push(key)
+                line_push(mut t, "watch\t${sc}\t")
+            }
+        }
+        let custom = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
+        if schema_present(custom) {
+            for p in gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "") {
+                let key = "${custom}\t${p}"
+                if !seen.contains(key.clone()) {
+                    seen.push(key)
+                    line_push(mut t, "watch\t${custom}\t${p}")
+                }
+            }
+        }
+        if schema_present(TERM_LIST_SCHEMA) {
+            let key = "${TERM_LIST_SCHEMA}\t"
+            if !seen.contains(key.clone()) {
+                seen.push(key)
+                line_push(mut t, "watch\t${TERM_LIST_SCHEMA}\t")
+            }
+        }
+        t
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+fn action_text(res_ok: bool, msg: str) -> str {
+    if res_ok { "ok\t${sanitize_field(msg)}" } else { "error\t${sanitize_field(msg)}" }
+}
+
+@export("obs_action")
+pub fn obs_action(handle: u64, action: [u8], arg: [u8], mut out: [u8]) -> i32 needs { Host } {
+    let act = std.text.from_utf8_lossy(action)
+    let sarg = std.text.from_utf8_lossy(arg)
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        if act == "terminal.open_test" {
+            if which("gnome-terminal") is .None { return "error\tGNOME Terminal is not installed".clone() }
+            let ok = open_terminal()
+            return action_text(ok, if ok { "Opened a new GNOME Terminal window".clone() } else { "Could not launch GNOME Terminal".clone() })
+        }
+        if act == "terminal.image_preview" || act == "terminal.debian_logo" {
+            let logo = debian_logo()
+            if logo.is_empty() { return "error\tDebian logo preview unavailable (fastfetch did not return bounded output)".clone() }
+            let t = "text\t"
+            t.push(sanitize_multiline(logo))
+            return t
+        }
+        if act == "appearance.wallpaper.import" {
+            if !sarg.starts_with("/") || sarg.len() > 512 || sarg.contains("\n") {
+                return "error\tWallpaper source must be a local file chosen in the file chooser".clone()
+            }
+            if !fs_exists(sarg.clone()) { return "error\tSelected wallpaper file does not exist".clone() }
+            let low = sarg.lower()
+            let ext = "png".clone()
+            if low.ends_with(".jpg") || low.ends_with(".jpeg") { ext = "jpg".clone() }
+            else if low.ends_with(".webp") { ext = "webp".clone() }
+            else if low.ends_with(".png") { ext = "png".clone() }
+            else { return "error\tUnsupported image type: choose a PNG, JPEG or WebP file".clone() }
+            if !fs_mkdirs(backgrounds_dir(), "0755") { return "error\tCannot create managed wallpaper folder".clone() }
+            let dest = std.path.join(backgrounds_dir(), "wallpaper-${now_ms()}.${ext}")
+            if import_wallpaper(sarg.clone(), dest.clone()) is .Some(msg) {
+                return "error\t${sanitize_field(msg)}".clone()
+            }
+            let stored = wallpaper_canonical_from_path(dest.clone())
+            let cur = current_value_for_id(st.ext_schema, st.tp, "appearance.wallpaper") ?? ("".clone(), false)
+            stage_pending_change(mut st, "appearance.wallpaper", stored.clone(), cur.0, cur.1, false)
+            return "ok\t${sanitize_field(stored)}\tStaged wallpaper change; old wallpaper stays until Apply".clone()
+        }
+        if act == "performance.battery_preset" {
+            let staged = 0u32
+            let edits = [("dashboard.animation_enabled", "false"), ("media.cava_enabled", "false"), ("media.cava_framerate", "15")]
+            for (id, val) in edits {
+                if find_setting(st.ext_schema, st.tp, id) is .Some(d) {
+                    if resolve_writable(d) && validate_edit(d, val) is .Some(norm) {
+                        let cur = current_value_for_id(st.ext_schema, st.tp, id) ?? ("".clone(), false)
+                        if cur.0 != norm {
+                            stage_pending_change(mut st, id, norm.clone(), cur.0, cur.1, false)
+                            staged += 1u32
+                        }
+                    }
+                }
+            }
+            if staged == 0 { return "ok\tBattery-friendly preset already staged or applied; nothing to add".clone() }
+            return "ok\tStaged ${staged} battery-friendly change(s) (dashboard animations off, CAVA off, CAVA 15 fps). Review and Apply; power profile is unchanged.".clone()
+        }
+        if act == "settings.open" {
+            let allowed: Vec<str> = ["display", "keyboard", "power", "network", "bluetooth", "background", "notifications", "privacy", "sound", "datetime", "region", "universal-access"]
+            if !allowed.contains(sarg.clone()) { return "error\tUnsupported GNOME Settings panel".clone() }
+            let ok = open_settings(sarg.clone())
+            return action_text(ok, if ok { "Opened GNOME Settings: ${sarg}" } else { "Could not open GNOME Settings".clone() })
+        }
+        if act == "overview.open_config" {
+            let ok = open_folder(data_dir())
+            return action_text(ok, if ok { "Opened configuration folder".clone() } else { "Could not open configuration folder".clone() })
+        }
+        if act == "overview.open_repo" {
+            if st.repo_path.is_empty() { return "error\tRice repository path was not recorded at install time".clone() }
+            let ok = open_folder(st.repo_path.clone())
+            return action_text(ok, if ok { "Opened project folder".clone() } else { "Could not open project folder".clone() })
+        }
+        if act == "overview.copy_diagnostics" {
+            let diag = diagnostics_text_for(st)
+            return "clipboard\t${sanitize_multiline(diag)}".clone()
+        }
+        if act == "shortcuts.export" {
+            if !sarg.starts_with("/") || sarg.len() > 512 || sarg.contains("\n") { return "error\tShortcut reference destination must be a local absolute path".clone() }
+            if fs_is_dir(sarg.clone()) { return "error\tDestination is a directory".clone() }
+            let views = shortcut_views(st.ext_schema, st.tp)
+            let pairs = collisions(views.clone())
+            let ref_text = shortcut_reference_text(views, pairs)
+            if fs_write(sarg.clone(), ref_text, "0600") {
+                return "ok\tExported shortcut reference to ${sarg}".clone()
+            }
+            return "error\tFailed to write shortcut reference".clone()
+        }
+        "error\tUnknown action: ${act}"
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+fn wallpaper_canonical_from_path(path: str) -> str needs { Host } {
+    let h = home_dir()
+    let prefix = "${h}/"
+    if path.starts_with(prefix) { return "~/${path[prefix.len()..]}" }
+    path.clone()
+}
+
+@export("obs_perf")
+pub fn obs_perf(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        perf_metrics(mut st)
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_perf_reset")
+pub fn obs_perf_reset(handle: u64, mut out: [u8]) -> i32 needs { Host } {
+    let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
+        st.perf_have = false
+        st.perf_prev_total = 0
+        st.perf_prev_idle = 0
+        "ok\tSampling baseline cleared".clone()
+    }) ?? "error\tInvalid application state handle"
+    write_output(text, mut out)
+}
+
+@export("obs_diagnostics_bg")
+pub fn obs_diagnostics_bg(mut out: [u8]) -> i32 needs { Host } {
+    let text = diagnostics_text()
+    write_output(text, mut out)
+}
+

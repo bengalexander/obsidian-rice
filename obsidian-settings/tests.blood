@@ -1,0 +1,203 @@
+namespace obsidian_settings
+
+fn test_desc(kind: str, min: i64, max: i64, options: str) -> SettingDesc {
+    SettingDesc {
+        id: "test.setting".clone(), page: "Appearance".clone(), kind: kind.clone(),
+        title: "Test setting".clone(), description: "Test".clone(),
+        min, max, step: 1, options: options.clone(), unit: "".clone(),
+        apply_scope: "Live".clone(), schema: "org.example.Test".clone(), key: "test".clone(),
+        path: "".clone(), backend: "gsettings".clone(), synonyms: "".clone(),
+    }
+}
+
+fn test_view(id: str, title: str, accels: Vec<str>) -> ShortcutView {
+    let info = ShortcutInfo {
+        id: id.clone(), title: title.clone(), category: "Test".clone(), owner: "Test".clone(),
+        scope: "Global".clone(), schema: "org.example.Test".clone(), key: "binding".clone(),
+        path: "".clone(), type_name: "as".clone(), protected: false, protected_reason: "".clone(),
+        description: "".clone(),
+    }
+    let canon: Vec<str> = []
+    for a in accels.clone() {
+        let c = canonical_accel_pure(a) ?? a.clone()
+        canon.push(c)
+    }
+    let val = std.text.join(accels.clone(), "\n")
+    ShortcutView { info, accels: accels.clone(), canonical: canon, value: val, was_set: true }
+}
+
+test "boolean validation accepts common spellings and normalises" {
+    let d = test_desc("bool", 0, 0, "")
+    assert validate_value(d, "true") == .Some("true")
+    assert validate_value(d, "YES") == .None
+    assert validate_value(d, "1") == .Some("true")
+    assert validate_value(d, "off") == .Some("false")
+}
+
+test "integer validation enforces bounds and canonical form" {
+    let d = test_desc("int", 16, 64, "")
+    assert validate_value(d, "40") == .Some("40")
+    assert validate_value(d, " 64 ") == .Some("64")
+    assert validate_value(d, "15") == .None
+    assert validate_value(d, "65") == .None
+    assert validate_value(d, "abc") == .None
+}
+
+test "enum validation rejects unknown values" {
+    let d = test_desc("enum", 0, 0, "block,ibeam,underline")
+    assert validate_enum("ibeam", d.options) == .Some("ibeam")
+    assert validate_enum("beam", d.options) == .None
+}
+
+test "colour validation requires canonical rrggbb" {
+    assert validate_color("#F5F5F5") == .Some("#f5f5f5")
+    assert validate_color("#080808") == .Some("#080808")
+    assert validate_color("080808") == .None
+    assert validate_color("#12345") == .None
+    assert validate_color("#gggggg") == .None
+    assert validate_color("#1234567") == .None
+}
+
+test "font validation rejects empty and control characters" {
+    assert validate_font("JetBrains Mono 11") == .Some("JetBrains Mono 11")
+    assert validate_font("   ") == .None
+    assert validate_font("Inter 11\n") == .Some("Inter 11")
+    assert validate_font("Bad\tFont") == .None
+}
+
+test "accelerator canonicalisation sorts modifiers and maps aliases" {
+    assert canonical_accel_pure("<Shift><Super>1") == .Some("<Shift><Super>1")
+    assert canonical_accel_pure("<Super><Shift>1") == .Some("<Shift><Super>1")
+    assert canonical_accel_pure("<Primary><Alt>a") == .Some("<Control><Alt>a")
+    assert canonical_accel_pure("<Ctrl><Shift><Super>q") == .Some("<Control><Shift><Super>q")
+    assert canonical_accel_pure("F11") == .Some("F11")
+    assert canonical_accel_pure("") == .None
+    assert canonical_accel_pure("<") == .None
+    assert canonical_accel_pure("<Super>") == .None
+    assert canonical_accel_pure("<Unknown>x") == .None
+    assert canonical_accel_pure("a b") == .None
+}
+
+test "collision detection finds duplicate normalised bindings" {
+    let views: Vec<ShortcutView> = [
+        test_view("a", "Action A", ["<Super><Shift>1"]),
+        test_view("b", "Action B", ["<Shift><Super>1"]),
+        test_view("c", "Action C", ["<Super>2"]),
+    ]
+    let pairs = collisions(views.clone())
+    assert pairs.len() == 1
+    assert pairs[0].accel == "<Shift><Super>1"
+    let other = conflict_for(views.clone(), "b", "<Shift><Super>1")
+    if other is .Some(v) {
+        assert v.info.id == "a"
+    } else {
+        assert false
+    }
+    let hit = conflict_for(views, "c", "<Shift><Super>1")
+    if hit is .Some(v) {
+        assert v.info.id == "a"
+    } else {
+        assert false
+    }
+}
+
+test "pending shortcut values override effective views" {
+    let views: Vec<ShortcutView> = [
+        test_view("a", "Action A", ["<Super>a"]),
+        test_view("b", "Action B", ["<Super>b"]),
+    ]
+    let pending: Vec<PendingChange> = [
+        PendingChange { id: "a".clone(), proposed: "".clone(), base: "<Super>a".clone(), base_was_set: true, reassigned: true },
+        PendingChange { id: "b".clone(), proposed: "<Super>a".clone(), base: "<Super>b".clone(), base_was_set: true, reassigned: true },
+    ]
+    let effective = views_with_pending(views, pending)
+    assert conflict_for(effective, "b", "<Super>a") is .None
+}
+
+test "snapshot JSON round trip preserves managed values and explicit-set flag" {
+    let snap = Snapshot {
+        version: 1,
+        id: "snap-1".clone(),
+        label: "Test snapshot".clone(),
+        timestamp: "2026-12-26T00:00:00Z".clone(),
+        kind: "manual".clone(),
+        note: "note".clone(),
+        pinned: false,
+        app_version: "0.1.0".clone(),
+        rice_revision: "abc".clone(),
+        items: [
+            SnapItem { id: "appearance.color_scheme".clone(), title: "Colour scheme".clone(), scope: "Live".clone(), backend: "gsettings".clone(), schema: "org.gnome.desktop.interface".clone(), key: "color-scheme".clone(), path: "".clone(), value: "prefer-dark".clone(), was_set: false },
+            SnapItem { id: "shortcut:wm:close".clone(), title: "Close".clone(), scope: "Global".clone(), backend: "gsettings".clone(), schema: "org.gnome.desktop.wm.keybindings".clone(), key: "close".clone(), path: "".clone(), value: "<Super>x\n<Alt>F4".clone(), was_set: true },
+        ],
+    }
+    let text = snapshot_encode(snap)
+    let back = snapshot_decode(text)
+    assert back is .Some(_)
+    if back is .Some(s) {
+        assert s.id == "snap-1"
+        assert s.items.len() == 2
+        assert !s.items[0].was_set
+        assert s.items[1].value == "<Super>x\n<Alt>F4"
+    }
+    assert snapshot_decode("not json") is .None
+}
+
+test "manifest round trip and format metadata" {
+    let m = Manifest {
+        format: "obsidian-settings-export".clone(),
+        version: 1,
+        created: "2026-12-26T00:00:00Z".clone(),
+        app_version: "0.1.0".clone(),
+        settings: [ManifestEntry { id: "media.cava_bars".clone(), value: "40".clone() }],
+        warnings: ["skip".clone()],
+    }
+    let text = manifest_encode(m)
+    let back = manifest_decode(text)
+    assert back is .Some(_)
+    if back is .Some(x) {
+        assert x.version == 1
+        assert x.settings.len() == 1
+        assert x.settings[0].value == "40"
+    }
+    let empty = manifest_decode("{}")
+    assert empty is .Some(_)
+    if empty is .Some(e) {
+        assert e.version == 1
+        assert e.settings.len() == 0
+    }
+}
+
+test "key metadata parser reads type, ranges and choices" {
+    let text = "type=i\nrange=0,1000\ndefault=140\nchoices=\n"
+    let m = key_meta_parse(text)
+    assert m.type_name == "i"
+    assert m.has_range
+    assert m.range_min == 0
+    assert m.range_max == 1000
+    assert m.default == "140"
+    assert option_list("12h,24h").len() == 2
+}
+
+test "value lines parser drops empty entries" {
+    let v = parse_value_lines("<Super>q\n\n<Super>e\n")
+    assert v.len() == 2
+    assert v[0] == "<Super>q"
+    assert v[1] == "<Super>e"
+    assert parse_value_lines("").len() == 0
+}
+
+test "kit keys and clear values" {
+    let wm = ShortcutInfo { id: "shortcut:wm:close".clone(), title: "Close".clone(), category: "Windows".clone(), owner: "GNOME".clone(), scope: "Global".clone(), schema: "s".clone(), key: "close".clone(), path: "".clone(), type_name: "as".clone(), protected: false, protected_reason: "".clone(), description: "".clone() }
+    assert shortcut_value_from_accels(wm.clone(), ["<Super>q".clone()]) == "<Super>q"
+    let single = ShortcutInfo { type_name: "s".clone(), ..wm.clone() }
+    assert shortcut_value_from_accels(single.clone(), ["<Super>q".clone(), "<Alt>q".clone()]) == "<Super>q"
+    assert shortcut_value_from_accels(single, []) == ""
+}
+
+test "timestamp and path formatting helpers" {
+    assert parse_kv("a=1\nb=two\n", "b") == "two"
+    assert parse_kv("a=1\n", "missing") == ""
+    assert bool_text(true) == "true"
+    assert bool_text(false) == "false"
+    assert std.path.join("/tmp", "x") == "/tmp/x"
+}

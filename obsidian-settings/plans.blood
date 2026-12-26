@@ -1,0 +1,559 @@
+namespace obsidian_settings
+
+fn basename_of(path: str) -> str {
+    let start = 0u64
+    let b = std.bytes.of_str(path)
+    let raw = b.view_of()
+    for i in 0..raw.len() {
+        if raw[i] == 47u8 { start = i + 1u64 }
+    }
+    path[start..].clone()
+}
+
+fn wallpaper_path_allowed(value: str) -> bool needs { Host } {
+    let v = value.trim()
+    if v.contains("..") || v.contains("\t") || v.contains("\n") || v.contains("\r") { return false }
+    let bg_root = std.path.join(xdg_data_home(), "backgrounds")
+    let home_prefix = "${display_home_path(bg_root)}/"
+    let abs_prefix = "${bg_root}/"
+    if v.starts_with(home_prefix) { return v.len() > home_prefix.len() }
+    if v.starts_with(abs_prefix) { return v.len() > abs_prefix.len() }
+    if v.starts_with("/usr/share/backgrounds/") { return v.len() > 22u64 }
+    false
+}
+
+fn item_action(item: SnapItem) -> str {
+    if item.was_set { "set".clone() } else { "reset".clone() }
+}
+
+fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool) -> Option<PlanChange> needs { Host } {
+    let action = item_action(item)
+    if item.id.starts_with("shortcut:") {
+        let list = list_shortcuts(st.ext_schema, st.tp)
+        let info = find_shortcut(list, item.id)
+        let title = if item.title.is_empty() { "Shortcut".clone() } else { item.title.clone() }
+        let scope = if item.scope.is_empty() { "Global".clone() } else { item.scope.clone() }
+        if info is .None {
+            return .Some(PlanChange {
+                id: item.id.clone(), title, current: "unavailable".clone(), proposed: item.value.clone(),
+                scope, enabled: false, note: "Shortcut is no longer present on this machine".clone(),
+                backend: item.backend.clone(), schema: item.schema.clone(), key: item.key.clone(), path: item.path.clone(),
+                value: item.value.clone(), action,
+            })
+        }
+        let info = info.unwrap_or(ShortcutInfo {})
+        if info.id.starts_with("shortcut:custom:") {
+            let paths = gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "")
+            if !paths.contains(info.path) {
+                return .Some(PlanChange {
+                    id: item.id.clone(), title, current: "missing custom shortcut".clone(), proposed: item.value.clone(),
+                    scope, enabled: false, note: "Custom shortcut path no longer exists".clone(),
+                    backend: item.backend.clone(), schema: item.schema.clone(), key: item.key.clone(), path: item.path.clone(),
+                    value: item.value.clone(), action,
+                })
+            }
+        }
+        let view = shortcut_view(info)
+        if action == "reset" && !view.was_set { return .None }
+        if action == "set" && view.value == item.value && view.was_set == item.was_set { return .None }
+        let enabled = true
+        let note = ""
+        if info.protected {
+            enabled = false
+            note = "Protected shortcut is not editable".clone()
+        }
+        let accels = parse_value_lines(item.value)
+        if info.type_name != "as" && accels.len() > 1 {
+            enabled = false
+            note = "Shortcut key accepts only one accelerator".clone()
+        }
+        let canon: Vec<str> = []
+        for a in accels {
+            let c = canonical_accel(a) ?? {
+                enabled = false
+                note = "Invalid accelerator in value".clone()
+                "".clone()
+            }
+            if c.is_empty() { continue }
+            if canon.contains(c) {
+                enabled = false
+                note = "Duplicate accelerator in value".clone()
+            }
+            canon.push(c)
+        }
+        if strict_shortcuts && enabled && action == "set" {
+            let views = shortcut_views(st.ext_schema, st.tp)
+            for c in canon {
+                if conflict_for(views, item.id, c) is .Some(other) {
+                    enabled = false
+                    note = "Conflicts with ${other.info.title}".clone()
+                }
+            }
+        }
+        let state_note = note
+        if enabled && action == "set" && view.value == item.value && view.was_set != item.was_set {
+            state_note = "Restores explicit override state".clone()
+        }
+        let proposed_display = if action == "reset" { "(unset / default)".clone() } else if item.value.is_empty() { "(cleared)".clone() } else { item.value.clone() }
+        return .Some(PlanChange {
+            id: item.id.clone(), title, current: view.value, proposed: proposed_display, scope, enabled, note: state_note,
+            backend: "gsettings".clone(), schema: info.schema, key: info.key, path: info.path,
+            value: item.value.clone(), action,
+        })
+    }
+    if item.id == "appearance.wallpaper" {
+        let cur = wallpaper_value()
+        let was = gs_user_set(BG_SCHEMA, "picture-uri-dark", "")
+        if action == "reset" && !was { return .None }
+        if action == "set" && cur == item.value && was == item.was_set { return .None }
+        let enabled = true
+        let note = ""
+        if action == "set" {
+            if !wallpaper_path_allowed(item.value) {
+                enabled = false
+                note = "Wallpaper path is outside managed/system background locations".clone()
+            } else if !fs_exists(expand_home_path(item.value)) {
+                enabled = false
+                note = "Wallpaper file is not present on this machine".clone()
+            }
+        }
+        let proposed_display = if action == "reset" { "(unset / default)".clone() } else { item.value.clone() }
+        return .Some(PlanChange {
+            id: item.id.clone(), title: "Wallpaper".clone(), current: cur, proposed: proposed_display,
+            scope: "Live".clone(), enabled, note,
+            backend: "gsettings".clone(), schema: BG_SCHEMA.clone(), key: "picture-uri-dark".clone(), path: "".clone(),
+            value: item.value.clone(), action,
+        })
+    }
+    let d = find_setting(st.ext_schema, st.tp, item.id) ?? {
+        return .Some(PlanChange {
+            id: item.id.clone(), title: item.title.clone(), current: "unavailable".clone(), proposed: item.value.clone(),
+            scope: item.scope.clone(), enabled: false, note: "Unknown setting id".clone(),
+            backend: item.backend.clone(), schema: item.schema.clone(), key: item.key.clone(), path: item.path.clone(),
+            value: item.value.clone(), action,
+        })
+    }
+    if d.kind == "readout" || d.kind == "action" || d.kind == "link" || d.backend == "readout" || d.backend == "action" || d.backend == "link" {
+        return .None
+    }
+    let cur = current_value_for_id(st.ext_schema, st.tp, d.id) ?? ("unavailable".clone(), false)
+    if action == "reset" && !cur.1 { return .None }
+    let value = item.value.clone()
+    let enabled = true
+    let note = ""
+    if action == "set" {
+        if d.backend == "workspace_count" {
+            if !resolve_writable(d) {
+                enabled = false
+                note = "Key is not writable".clone()
+            }
+            if validate_value(d, value) is .None {
+                enabled = false
+                note = "Invalid value for ${d.title}".clone()
+            }
+            if gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "") == "true" {
+                enabled = false
+                note = "Dynamic workspaces are enabled; fixed count has no effect until disabled".clone()
+            }
+        } else if d.kind == "wallpaper" {
+            value = item.value.clone()
+        } else {
+            let normalized = validate_edit(d, value)
+            if normalized is .None {
+                enabled = false
+                note = "Invalid value for ${d.title}".clone()
+            } else if !resolve_writable(d) {
+                enabled = false
+                note = "Key is not writable".clone()
+            } else {
+                value = normalized ?? value
+            }
+        }
+        if !enabled && note.is_empty() { note = "Not applicable".clone() }
+        if cur.0 == value && cur.1 == true && enabled { return .None }
+        if enabled && cur.0 == value && cur.1 != item.was_set {
+            note = "Restores explicit override state".clone()
+        }
+    } else if cur.0 == "" && item.value == "" {
+        // fall through; reset is meaningful when currently set
+    }
+    let proposed_display = if action == "reset" { "(unset / default)".clone() } else { value.clone() }
+    .Some(PlanChange {
+        id: d.id, title: d.title, current: cur.0, proposed: proposed_display,
+        scope: d.apply_scope, enabled, note,
+        backend: if d.backend == "workspace_count" { "workspace_count".clone() } else { "gsettings".clone() },
+        schema: d.schema, key: d.key, path: d.path, value, action,
+    })
+}
+
+fn simulate_plan_conflicts(changes: Vec<PlanChange>, st: State) -> Vec<str> needs { Host } {
+    let warnings: Vec<str> = []
+    let views = shortcut_views(st.ext_schema, st.tp)
+    for ch in changes {
+        if !ch.enabled || !ch.id.starts_with("shortcut:") { continue }
+        if ch.action == "reset" {
+            for i in 0..views.len() {
+                if views[i].info.id == ch.id {
+                    views[i].value = "".clone()
+                    views[i].accels = []
+                    views[i].canonical = []
+                }
+            }
+        } else {
+            for i in 0..views.len() {
+                if views[i].info.id == ch.id {
+                    let accels = parse_value_lines(ch.value)
+                    let canon: Vec<str> = []
+                    for a in accels {
+                        let c = canonical_accel(a) ?? a.trim().clone()
+                        if !c.is_empty() { canon.push(c) }
+                    }
+                    views[i].value = ch.value.clone()
+                    views[i].accels = parse_value_lines(ch.value)
+                    views[i].canonical = canon
+                }
+            }
+        }
+    }
+    let pairs = collisions(views)
+    for p in pairs {
+        warnings.push("Shortcut collision after applying: ${p.accel} between ${p.a_title} and ${p.b_title}")
+    }
+    warnings
+}
+
+fn build_plan(mut st: State, kind: str, title: str, items: Vec<SnapItem>, base_warning: str, strict_shortcuts: bool) -> Plan needs { Host } {
+    let changes: Vec<PlanChange> = []
+    for item in items {
+        if plan_change_for_item(st, item, strict_shortcuts) is .Some(ch) {
+            changes.push(ch)
+        }
+    }
+    let warnings = base_warning.clone()
+    let conflict_warnings = simulate_plan_conflicts(changes.clone(), st)
+    for w in conflict_warnings {
+        if !warnings.is_empty() { warnings.push("\n") }
+        warnings.push(w)
+    }
+    let plan = Plan {
+        token: gen_id("plan"),
+        kind: kind.clone(),
+        title: title.clone(),
+        warning: warnings,
+        changes,
+    }
+    st.plan = plan.clone()
+    plan
+}
+
+pub fn plan_reset_page(mut st: State, page: str) -> Result<Plan, str> needs { Host } {
+    let adoption = adoption_load() ?? return .Err("No initial adoption snapshot is available")
+    let selected: Vec<SnapItem> = []
+    if page == "Shortcuts" {
+        for item in adoption.items {
+            if item.id.starts_with("shortcut:") { selected.push(item.clone()) }
+        }
+    } else {
+        let descs = page_settings(st.ext_schema, st.tp, page)
+        for d in descs {
+            if d.backend == "readout" || d.backend == "action" || d.backend == "link" || d.backend == "powerprofile" { continue }
+            for item in adoption.items.clone() {
+                if item.id == d.id { selected.push(item.clone()) }
+            }
+        }
+    }
+    if selected.len() == 0 { return .Err("No resettable managed settings were found for ${page}.") }
+    let plan = build_plan(mut st, "reset", "Reset ${page} to captured Obsidian baseline", selected, "Restores only managed settings captured in the initial adoption snapshot; unrelated GNOME configuration and personal files are untouched.", false)
+    if plan.changes.len() == 0 { return .Err("${page} already matches the captured baseline.") }
+    .Ok(plan)
+}
+
+pub fn plan_reset_all(mut st: State) -> Result<Plan, str> needs { Host } {
+    let adoption = adoption_load() ?? return .Err("No initial adoption snapshot is available")
+    let plan = build_plan(mut st, "reset", "Reset all managed settings to captured Obsidian baseline", adoption.items, "Restores only managed settings and shortcuts captured in the initial adoption snapshot; unrelated GNOME configuration and personal files are untouched.", false)
+    if plan.changes.len() == 0 { return .Err("All managed settings already match the captured baseline.") }
+    .Ok(plan)
+}
+
+pub fn plan_restore_snapshot(mut st: State, id: str) -> Result<Plan, str> needs { Host } {
+    let snap = snapshot_load(id) ?? return .Err("Snapshot not found")
+    let plan = build_plan(mut st, "restore", "Restore snapshot: ${snap.label}", snap.items, "Restores the managed values recorded in this snapshot. Snapshot files are user-only and never contain commands or personal files.", false)
+    if plan.changes.len() == 0 { return .Err("The snapshot already matches the current managed settings.") }
+    .Ok(plan)
+}
+
+fn append_derived_import_shortcuts(mut plan: Plan, mut seen: Vec<str>, st: State) needs { Host } {
+    let target_count = 0i64
+    for ch in plan.changes {
+        if ch.id == "workspaces.count" && ch.enabled {
+            target_count = std.num.parse_i64(ch.value.trim()) catch { _ => 0i64 }
+        }
+    }
+    if target_count <= 5 { return }
+    let cur_s = gs_get_or(WMPREF_SCHEMA, "num-workspaces", "")
+    let cur = std.num.parse_i64(cur_s.trim()) catch { _ => 5i64 }
+    let views = shortcut_views(st.ext_schema, st.tp)
+    let idx = 6i64
+    while idx <= target_count {
+        let n = std.text.show(idx)
+        let switch_key = "switch-to-workspace-${n}"
+        let move_key = "move-to-workspace-${n}"
+        let switch_accel = "<Super>${n}"
+        let move_accel = "<Super><Shift>${n}"
+        let k_i = 0u64
+        while k_i < 2u64 {
+            let key = if k_i == 0u64 { switch_key.clone() } else { move_key.clone() }
+            let accel = if k_i == 0u64 { switch_accel.clone() } else { move_accel.clone() }
+            k_i += 1u64
+            let id = "shortcut:wm:${key}"
+            if seen.contains(id.clone()) { continue }
+            let title = known_title("wm", key.clone())
+            let cur_accels = gs_get_strv(WM_SCHEMA, key.clone(), "")
+            let cur_nonempty: Vec<str> = []
+            for x in cur_accels { if !x.trim().is_empty() { cur_nonempty.push(x.clone()) } }
+            if cur_nonempty.len() > 0 || idx <= cur {
+                continue
+            }
+            let canonical = (canonical_accel(accel) ?? accel).clone()
+            let enabled = true
+            let note = "Derived from workspace count change".clone()
+            if conflict_for(views.clone(), id.clone(), canonical.clone()) is .Some(other) {
+                enabled = false
+                note = "Would conflict with ${other.info.title}; resolve that shortcut first".clone()
+            }
+            plan.changes.push(PlanChange {
+                id: id.clone(), title,
+                current: "".clone(),
+                proposed: canonical.clone(),
+                scope: "Global".clone(), enabled, note,
+                backend: "gsettings".clone(), schema: WM_SCHEMA.clone(), key: key.clone(), path: "".clone(),
+                value: canonical.clone(), action: "set".clone(),
+            })
+            seen.push(id)
+        }
+        idx += 1i64
+    }
+}
+
+pub fn plan_import(mut st: State, path: str) -> Result<Plan, str> needs { Host } {
+    if !path.starts_with("/") { return .Err("Import source must be a local file chosen through the file chooser") }
+    let sz = fs_size(path)
+    if sz <= 0 { return .Err("Import file is missing, unreadable or empty") }
+    if sz.to_u64() > 2u64 * 1024u64 * 1024u64 { return .Err("Import file is larger than the 2 MiB limit") }
+    let text = fs_read_cap(path) ?? return .Err("Import file could not be read as UTF-8 text")
+    let manifest = manifest_decode(text) ?? return .Err("Malformed import manifest (invalid JSON or field types)")
+    if manifest.format != "obsidian-settings-export" { return .Err("Unsupported import format: expected obsidian-settings-export") }
+    if manifest.version != 1 { return .Err("Unsupported import manifest version ${manifest.version}; only version 1 is supported") }
+    if manifest.settings.len() > 400 { return .Err("Import manifest has too many entries") }
+    let shortcuts = list_shortcuts(st.ext_schema, st.tp)
+    let seen: Vec<str> = []
+    let items: Vec<SnapItem> = []
+    let warnings: Vec<str> = []
+    let wallpaper_entry = ""
+    for entry in manifest.settings {
+        let id = entry.id.trim().clone()
+        let value = entry.value.clone()
+        if id.is_empty() || value.len() > 2048 { return .Err("Import manifest contains an empty setting id or an overlong value") }
+        if seen.contains(id) { return .Err("Duplicate setting id in manifest: ${id}") }
+        seen.push(id.clone())
+        if id.starts_with("shortcut:custom:") {
+            warnings.push("Skipped machine-local custom shortcut: ${id}")
+            continue
+        }
+        if id.starts_with("shortcut:") {
+            if find_shortcut(shortcuts.clone(), id) is .Some(info) {
+                if info.protected {
+                    warnings.push("Skipped protected shortcut: ${id}")
+                    continue
+                }
+                items.push(SnapItem {
+                    id, title: info.title.clone(), scope: info.scope.clone(), backend: "gsettings".clone(),
+                    schema: info.schema.clone(), key: info.key.clone(), path: info.path.clone(), value, was_set: true,
+                })
+            } else {
+                warnings.push("Skipped unknown or inactive shortcut: ${id}")
+            }
+            continue
+        }
+        if id == "appearance.wallpaper" {
+            if !wallpaper_path_allowed(value) {
+                warnings.push("Skipped wallpaper value outside managed/system background paths")
+                continue
+            }
+            items.push(SnapItem {
+                id, title: "Wallpaper".clone(), scope: "Live".clone(), backend: "gsettings".clone(),
+                schema: BG_SCHEMA.clone(), key: "picture-uri-dark".clone(), path: "".clone(), value, was_set: true,
+            })
+            continue
+        }
+        if find_setting(st.ext_schema, st.tp, id) is .Some(d) {
+            if d.kind == "readout" || d.kind == "action" || d.kind == "link" || d.backend == "readout" || d.backend == "action" || d.backend == "link" || d.backend == "powerprofile" {
+                warnings.push("Skipped non-portable or read-only setting: ${id}")
+                continue
+            }
+            items.push(SnapItem {
+                id, title: d.title, scope: d.apply_scope, backend: if d.backend == "workspace_count" { "workspace_count".clone() } else { "gsettings".clone() },
+                schema: if d.backend == "wallpaper" { BG_SCHEMA.clone() } else { d.schema.clone() },
+                key: if d.backend == "wallpaper" { "picture-uri-dark".clone() } else { d.key.clone() },
+                path: d.path.clone(), value, was_set: true,
+            })
+        } else {
+            warnings.push("Skipped unknown setting id: ${id}")
+        }
+    }
+    if items.len() == 0 {
+        let detail = if warnings.len() > 0 { std.text.join(warnings, "; ") } else { "no compatible settings found".clone() }
+        return .Err("Nothing to import: ${detail}")
+    }
+    let warning = "Imported values are untrusted input: validate the diff below before confirming. No commands or arbitrary destinations are accepted.".clone()
+    for w in warnings {
+        warning.push("\n")
+        warning.push(w)
+    }
+    let plan = build_plan(mut st, "import", "Review import: ${basename_of(path)}", items, warning, true)
+    let seen_ids: Vec<str> = []
+    for ch in plan.changes { seen_ids.push(ch.id.clone()) }
+    append_derived_import_shortcuts(mut plan, mut seen_ids, st)
+    let conflict_warnings = simulate_plan_conflicts(plan.changes.clone(), st)
+    for w in conflict_warnings {
+        if !plan.warning.is_empty() { plan.warning.push("\n") }
+        plan.warning.push(w)
+    }
+    if plan.changes.len() == 0 {
+        return .Err("Manifest contains no applicable changes${if plan.warning.is_empty() { "" } else { ": see warnings" }}")
+    }
+    st.plan = plan.clone()
+    .Ok(plan)
+}
+
+pub fn plan_recover(mut st: State) -> Result<Plan, str> needs { Host } {
+    let j = journal_load() ?? return .Err("No incomplete transaction journal was found")
+    let title = "Recover interrupted transaction ${j.tx_id}"
+    let warning = "No write is replayed automatically. Confirming restores only the before-state recorded in the journal; conflicting external edits are shown per item."
+    let plan = build_plan(mut st, "recover", title, j.items, warning, false)
+    if plan.changes.len() == 0 { return .Err("Recovery journal matches the current settings; nothing to restore") }
+    .Ok(plan)
+}
+
+fn expand_plan_change(st: State, move ch: PlanChange) -> Result<Vec<Op>, str> needs { Host } {
+    let ops: Vec<Op> = []
+    if ch.action == "reset" {
+        if ch.id == "appearance.wallpaper" {
+            ops.push(Op { id: "appearance.wallpaper".clone(), title: ch.title.clone(), scope: ch.scope.clone(), backend: "gsettings".clone(), schema: BG_SCHEMA.clone(), key: "picture-uri-dark".clone(), path: "".clone(), value: "".clone(), action: "reset".clone(), before: "".clone(), before_was_set: true })
+            ops.push(Op { id: "appearance.wallpaper_light".clone(), title: "Wallpaper (light variant)".clone(), scope: ch.scope.clone(), backend: "gsettings".clone(), schema: BG_SCHEMA.clone(), key: "picture-uri".clone(), path: "".clone(), value: "".clone(), action: "reset".clone(), before: "".clone(), before_was_set: true })
+            return .Ok(ops)
+        }
+        ops.push(Op {
+            id: ch.id, title: ch.title, scope: ch.scope, backend: ch.backend, schema: ch.schema, key: ch.key,
+            path: ch.path, value: "".clone(), action: "reset".clone(), before: "".clone(), before_was_set: true,
+        })
+        return .Ok(ops)
+    }
+    if ch.id.starts_with("shortcut:") {
+        let list = list_shortcuts(st.ext_schema, st.tp)
+        if find_shortcut(list, ch.id) is .Some(info) {
+            if info.protected { return .Err("Protected shortcut: ${info.protected_reason}") }
+            if info.id.starts_with("shortcut:custom:") {
+                let paths = gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "")
+                if !paths.contains(info.path) { return .Err("Custom shortcut no longer exists: ${info.title}") }
+            }
+            let raw = parse_value_lines(ch.value)
+            if info.type_name != "as" && raw.len() > 1 { return .Err("Shortcut accepts one accelerator: ${info.title}") }
+            let canon: Vec<str> = []
+            for a in raw {
+                let c = canonical_accel(a) ?? return .Err("Invalid accelerator for ${info.title}")
+                if canon.contains(c) { return .Err("Duplicate accelerator for ${info.title}") }
+                canon.push(c)
+            }
+            let value = if info.type_name == "as" { std.text.join(canon, "\n") } else if canon.len() > 0 { canon[0].clone() } else { "".clone() }
+            ops.push(Op {
+                id: info.id.clone(), title: info.title.clone(), scope: info.scope.clone(), backend: "gsettings".clone(),
+                schema: info.schema.clone(), key: info.key.clone(), path: info.path.clone(), value,
+                action: "set".clone(), before: "".clone(), before_was_set: true,
+            })
+            return .Ok(ops)
+        }
+        // Derived workspace bindings (for example from an import manifest) are not in the
+        // active shortcut catalog yet; they carry their explicit schema/key from the plan.
+        if ch.action != "set" || ch.schema.is_empty() || ch.key.is_empty() {
+            return .Err("Shortcut no longer discovered: ${ch.title}")
+        }
+        if !schema_present(ch.schema) || !schema_keys_contains(ch.schema, ch.key) {
+            return .Err("Shortcut key no longer exists: ${ch.title}")
+        }
+        let raw = parse_value_lines(ch.value)
+        if raw.len() > 1 { return .Err("Shortcut accepts one accelerator: ${ch.title}") }
+        let canon: Vec<str> = []
+        for a in raw {
+            let c = canonical_accel(a) ?? return .Err("Invalid accelerator for ${ch.title}")
+            if canon.contains(c) { return .Err("Duplicate accelerator for ${ch.title}") }
+            canon.push(c)
+        }
+        let value = std.text.join(canon, "\n")
+        ops.push(Op {
+            id: ch.id.clone(), title: ch.title.clone(), scope: ch.scope.clone(), backend: "gsettings".clone(),
+            schema: ch.schema.clone(), key: ch.key.clone(), path: ch.path.clone(), value,
+            action: "set".clone(), before: "".clone(), before_was_set: true,
+        })
+        return .Ok(ops)
+    }
+    if ch.id == "appearance.wallpaper" {
+        if !wallpaper_path_allowed(ch.value) { return .Err("Wallpaper path is outside managed/system background locations") }
+        if !fs_exists(expand_home_path(ch.value)) { return .Err("Wallpaper file is not present on this machine") }
+        ops.push(Op {
+            id: "appearance.wallpaper".clone(), title: ch.title.clone(), scope: ch.scope.clone(), backend: "gsettings".clone(),
+            schema: BG_SCHEMA.clone(), key: "picture-uri-dark".clone(), path: "".clone(), value: ch.value.clone(),
+            action: "set".clone(), before: "".clone(), before_was_set: true,
+        })
+        ops.push(Op {
+            id: "appearance.wallpaper_light".clone(), title: "Wallpaper (light variant)".clone(), scope: ch.scope.clone(), backend: "gsettings".clone(),
+            schema: BG_SCHEMA.clone(), key: "picture-uri".clone(), path: "".clone(), value: ch.value.clone(),
+            action: "set".clone(), before: "".clone(), before_was_set: true,
+        })
+        return .Ok(ops)
+    }
+    let d = find_setting(st.ext_schema, st.tp, ch.id) ?? return .Err("Unknown setting: ${ch.title}")
+    if !resolve_writable(d) { return .Err("Not writable: ${d.title}") }
+    let value = validate_edit(d, ch.value) ?? return .Err("Invalid value for ${d.title}")
+    if d.backend == "workspace_count" && gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "") == "true" {
+        return .Err("Dynamic workspaces are enabled; turn them off before restoring a fixed workspace count")
+    }
+    ops.push(Op {
+        id: d.id, title: d.title, scope: d.apply_scope,
+        backend: if d.backend == "workspace_count" { "workspace_count".clone() } else { "gsettings".clone() },
+        schema: d.schema.clone(), key: d.key.clone(), path: d.path.clone(), value, action: "set".clone(), before: "".clone(), before_was_set: true,
+    })
+    .Ok(ops)
+}
+
+pub fn apply_plan_selection(mut st: State, token: str, selected_ids: str) -> TxOutcome needs { Host } {
+    let out = TxOutcome {}
+    if st.plan.token.is_empty() || st.plan.token != token {
+        out.status = "error".clone()
+        out.message = "The reviewed change plan is no longer valid; generate a new preview".clone()
+        return out
+    }
+    let plan = st.plan.clone()
+    st.plan = Plan {}
+    let selected = split_lines(selected_ids)
+    let ops: Vec<Op> = []
+    for ch in plan.changes {
+        if !ch.enabled || !selected.contains(ch.id) { continue }
+        let ch_owned = ch.clone()
+        let expanded = match expand_plan_change(st, move ch_owned) {
+            .Ok(v) => v,
+            .Err(msg) => {
+                out.status = "error".clone()
+                out.message = "Selected change could not be prepared: ${msg}. No values were written.".clone()
+                return out
+            },
+        }
+        for o in expanded { ops.push(o.clone()) }
+    }
+    if ops.len() == 0 {
+        out.status = "error".clone()
+        out.message = "No applicable changes were selected".clone()
+        return out
+    }
+    apply_ops(mut st, ops, plan.kind, plan.title)
+}
