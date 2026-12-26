@@ -2,7 +2,7 @@
 
 Discovery was performed read-only on the actual deployed rice (2026-12-26) before any mutation. The running configuration is authoritative and differs in several places from the original desktop specification; differences are preserved and reported rather than reset.
 
-Machine-readable inventory: **`inventory.tsv`** (207 rows: 101 page settings/status/actions + 106 discoverable shortcuts) with columns:
+Machine-readable inventory: **`inventory.tsv`** (193 rows: 101 page settings/status/actions + 92 discoverable shortcuts) with columns:
 
 `setting_id, page, owner, source, type, current, known_default, writable, application, validator, backup_strategy, verification, capability_reason`
 
@@ -30,9 +30,9 @@ Human-readable tables generated from the same data are included at the end of th
 | Appearance | colour scheme `prefer-dark`; clock format `12h`; interface font `Inter 11`; monospace `JetBrains Mono 11`; animations on; text scaling 1.0 preserved; wallpaper `~/.local/share/backgrounds/obsidian-topo-sparse.png` (picture-uri-dark and picture-uri) |
 | Status bar clock extras | date/seconds/weekday off; three fixed panel islands; stylesheet-fixed geometry |
 | Terminal | GNOME Terminal default profile `b1dcc9dd-5262-4d8d-a863-c897e6d979b9`; name “Obsidian”; font `JetBrains Mono 11`; foreground `#f5f5f5`; background `#080808`; theme colours off; system font off; cursor `ibeam`; blink `system`; custom command `/usr/bin/zsh`; Kitty not installed; Fastfetch installed |
-| Workspaces | fixed (`dynamic-workspaces=false`), `num-workspaces=5`; Super+1…5 switch, Super+Shift+1…5 move; Super+6…12 unbound in WM but `switch-to-application-6…9` use `<Super>6…9` |
+| Workspaces | fixed (`dynamic-workspaces=false`), `num-workspaces=5`; Super+1…5 switch, Super+Shift+1…5 move; extra workspaces 6–10 have no keyboard shortcuts and are click-only via the numbered panel pills (extension shows one pill per workspace up to 10) or GNOME overview; `switch-to-application-6…9` remain `<Super>6…9` |
 | Power | `power-profiles-daemon` active `balanced`; available `performance, balanced, power-saver`; no battery charge-limit interface used |
-| Shortcuts | 106 discoverable bindings in current baseline; one pre-existing collision: `<Super>s` between GNOME Shell “Quick settings” and Obsidian “Open / focus Spotify (Super+S baseline)”; custom shortcuts include Copilot opener paths (commands preserved untouched, not exported) |
+| Shortcuts | 92 discoverable bindings in current baseline (unbound workspaces 6–12 omitted); one pre-existing collision: `<Super>s` between GNOME Shell “Quick settings” and Obsidian “Open / focus Spotify (Super+S baseline)”; custom shortcuts include Copilot opener paths (commands preserved untouched, not exported) |
 | Extensions/utilities | hover dashboard, media overlay, shortcut help overlay, CAVA visualiser, Dynamic Island, lock-screen styling and GDM wallpaper. Not present/detected: command palette, clipboard history, scratchpad, tiling engine, focus timer |
 
 ## Ownership classification (DISC-03)
@@ -49,7 +49,7 @@ Human-readable tables generated from the same data are included at the end of th
 | Target | Application scope shown in UI | Mechanism |
 |---|---|---|
 | GNOME native settings (interface, background, wm/mutter, shell/media keybindings, terminal profile) | **Live** (terminal profile: **New terminals**) | GSettings writes via typed GVariant, read-back verification; GNOME services observe changes |
-| Workspaces count + derived workspace shortcuts | **Live** | `org.gnome.desktop.wm.preferences num-workspaces` and WM keybindings; collision checked before adding bindings; dynamic-workspaces mode blocks fixed-count changes with explanation |
+| Workspaces count | **Live** | `org.gnome.desktop.wm.preferences num-workspaces` (1–10); adding workspaces does not create shortcuts — extra workspaces are click-only via numbered panel pills (one pill per workspace, up to 10) or GNOME overview; assign shortcuts manually in Shortcuts if wanted; dynamic-workspaces mode blocks fixed-count changes with explanation |
 | Obsidian extension `hover-delay`, `hide-delay`, `animation-enabled` | **Live** | Extension reads keys on each hover/leave/animation |
 | Obsidian extension `cava-enabled`, `cava-bars`, `cava-framerate` | **Next media overlay open** | Extension reads keys and writes managed `cava.conf` when the overlay opens; no CAVA started by the app |
 | Obsidian extension `panel-enabled`, `dashboard-enabled`, `media-enabled`, `caffeine-default-on` (and unused `caffeine-enabled`) | **Next login / extension reload** | Extension reads these only in `enable()`; app never restarts GNOME Shell under Wayland |
@@ -64,7 +64,7 @@ Human-readable tables generated from the same data are included at the end of th
 - Panel island geometry/layout/indicator reordering and dashboard widget visibility/ordering and media rendering extras have no deployed schema/API support; shown as fixed/read-only. No widgets/radio/power actions are ever triggered automatically from settings review.
 - `caffeine-enabled` is read by `prefs.js` only, not by `extension.js`; reported as unused/read-only. Caffeine runtime state is observed session-wide (not attributed to one app) and no duplicate inhibitor is acquired; manual Sleep/lock policy is untouched.
 - Workspace names/window rules and active/occupied workspace state are not exposed by stable GNOME Shell 48 settings/API; `org.gnome.Shell.Eval` is deliberately not used.
-- `switch-to-application-6…9` (`<Super>6…9`) collides with the derived default workspace shortcuts above five; plan blocks with an explicit conflict message until the user resolves that shortcut. No silent overwrite occurs.
+- Extra workspaces above five have **no automatic keyboard shortcuts**: the app only changes the fixed workspace count, and the Obsidian panel shows one numbered pill per workspace (up to 10) which you click to switch; GNOME overview also lists them. You can assign Super+6…N or any other shortcut manually on the Shortcuts page if wanted; `switch-to-application-6…9` remain bound to `<Super>6…9` and are not overwritten.
 - Existing baseline collision `<Super>s` (Quick settings vs Spotify) is detected and shown in Overview/Shortcuts; it is never automatically repaired.
 - Custom shortcut command strings are never edited/exported; hardware media-key fallback `*-static` keys, compositor/application-internal bindings are documented as not fully discoverable and not listed as editable.
 - No text-file settings backend is used in the deployed rice; managed persistent state is GSettings (including relocatable terminal profile and custom shortcut entries). Snapshots capture exact GSettings values/explicit-set state; imported wallpaper assets are retained separately. Shell/prompt files are read-only status.
@@ -99,7 +99,7 @@ The following tables are generated from `inventory.tsv`; where a value is long, 
 | `overview.caffeine` | extension service + discovered metadata/settings / Derived discovery (read-only) | derived component status | Idle inhibitor active · start-on default true | no | Observed | none (read-only) |
 | `overview.media` | extension service + discovered metadata/settings / Derived discovery (read-only) | derived component status | Media overlay true · CAVA installed · 1+ on session bus | no | Observed | none (read-only) |
 | `overview.terminal_status` | extension service + discovered metadata/settings / Derived discovery (read-only) | derived component status | GNOME Terminal present · Fastfetch present | no | Observed | none (read-only) |
-| `overview.shortcuts` | extension service + discovered metadata/settings / Derived discovery (read-only) | derived component status | 106 discoverable bindings · 1 collision(s) | no | Observed | none (read-only) |
+| `overview.shortcuts` | extension service + discovered metadata/settings / Derived discovery (read-only) | derived component status | 92 discoverable bindings · 1 collision(s) | no | Observed | none (read-only) |
 | `overview.workspaces` | extension service + discovered metadata/settings / Derived discovery (read-only) | derived component status | Fixed workspaces · count 5 | no | Observed | none (read-only) |
 | `overview.optional` | extension service + discovered metadata/settings / Derived discovery (read-only) | derived component status | Detected: hover dashboard, media overlay, shortcut help overlay, CAVA visualiser. Not implemented in deployed extension: command palette, clipboard… | no | Observed | none (read-only) |
 | `overview.snapshot` | extension service + discovered metadata/settings / Derived discovery (read-only) | derived component status | Initial adoption snapshot · 2026-12-26T20:27:40Z · 190 values | no | Observed | none (read-only) |
@@ -179,11 +179,11 @@ The following tables are generated from `inventory.tsv`; where a value is long, 
 | `terminal.branding` | derived / read-only / Derived status (read-only) | derived read-only | Fastfetch installed — bounded read-only Debian logo preview | no | Read-only | none (read-only) |
 | `terminal.open_test` | action:terminal.open_test / Obsidian Settings action (Blood) | action |  | no | Action | fixed action id; no user argument except file chooser path where applicable |
 
-### Shortcuts (106 entries)
-The Shortcuts page contains 106 discoverable bindings in the current baseline; all are enumerated in `inventory.tsv` with owner, source, type, current accelerators, writable/protected state, scope and validators. Summary categories:
+### Shortcuts (92 entries)
+The Shortcuts page contains 92 discoverable bindings in the current baseline; all are enumerated in `inventory.tsv` with owner, source, type, current accelerators, writable/protected state, scope and validators. Unbound workspace keys 6–12 are omitted until assigned. Summary categories:
 | Owner | Binding count |
 |---|---:|
-| GNOME window manager | 63 |
+| GNOME window manager | 49 |
 | GNOME Shell | 28 |
 | Obsidian extension | 6 |
 | GNOME media keys | 7 |
@@ -192,12 +192,12 @@ The Shortcuts page contains 106 discoverable bindings in the current baseline; a
 ### Workspaces (7 entries)
 | Setting ID | Source / owner | Type | Current baseline value | Writable | Application | Validator |
 |---|---|---|---|---|---|---|
-| `workspaces.count` | org.gnome.desktop.wm.preferences -> num-workspaces / GNOME Mutter workspace settings + coupled shortcuts | integer [1..10] step 1 | 5 | yes | Live | integer 1..10 step 1 |
+| `workspaces.count` | org.gnome.desktop.wm.preferences -> num-workspaces / GNOME Mutter workspace settings | integer [1..10] step 1 | 5 | yes | Live | integer 1..10 step 1 |
 | `workspaces.dynamic_enabled` | org.gnome.mutter -> dynamic-workspaces / GNOME native settings | boolean | false | yes | Live | true/false |
-| `workspaces.mode` | derived / read-only / Derived status (read-only) | derived read-only | Fixed workspaces (dynamic-workspaces=false) | no | Read-only | none (read-only) |
-| `workspaces.active` | derived / read-only / Derived status (read-only) | derived read-only | Unavailable — not exposed by stable GNOME settings or session API | no | Read-only | none (read-only) |
-| `workspaces.names` | derived / read-only / Derived status (read-only) | derived read-only | Not exposed by GNOME Shell 48 settings (read-only) | no | Read-only | none (read-only) |
-| `workspaces.indicator` | derived / read-only / Derived status (read-only) | derived read-only | Obsidian panel workspace pills follow Mutter workspace manager (fixed geometry) | no | Read-only | none (read-only) |
+| `workspaces.mode` | derived / read-only / Derived status (read-only) | derived read-only | Fixed workspaces: 5 | no | Read-only | none (read-only) |
+| `workspaces.active` | derived / read-only / Derived status (read-only) | derived read-only | Not available on GNOME Shell 48 Wayland | no | Read-only | none (read-only) |
+| `workspaces.names` | derived / read-only / Derived status (read-only) | derived read-only | Not editable on GNOME Shell 48 | no | Read-only | none (read-only) |
+| `workspaces.indicator` | derived / read-only / Derived status (read-only) | derived read-only | Numbered pills for each workspace in the top-left panel (click to switch) | no | Read-only | none (read-only) |
 | `workspaces.shortcuts_link` | link / Navigation link | navigation/link |  | no | Link | none (opens page or GNOME Settings panel) |
 
 ### Performance (6 entries)

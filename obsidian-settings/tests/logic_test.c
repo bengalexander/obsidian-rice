@@ -134,15 +134,20 @@ int main(int argc, char **argv) {
     CHECK(has(sc3, "shortcut:obs:kitty-keybinding\tObsidian\tLaunch GNOME Terminal (Super+Q baseline)\tObsidian extension\tGlobal\t<Super>q"), "kitty-keybinding restored by undo");
     CHECK(has(propose(h, "shortcut:media:logout", "<Super>z"), "error\tProtected"), "protected shortcut cannot be edited");
 
-    /* workspace count coupling: switch to fixed workspaces first (memory backend defaults dynamic=true) */
+    /* extra workspaces are click-only: no automatic keybindings are added */
     CHECK(has(edit(h, "workspaces.dynamic_enabled", "false"), "ok\t") && has(b0(h, obs_apply), "result\tcommitted\t"), "disable dynamic workspaces");
+    CHECK(has(edit(h, "workspaces.count", "5"), "ok\t") && has(b0(h, obs_apply), "result\tcommitted\t"), "set baseline workspace count 5");
     const char *ec6 = edit(h, "workspaces.count", "6");
-    if (!has(ec6, "ok\t")) printf("DEBUG ec6=[%s]\n", ec6);
     CHECK(has(ec6, "ok\t"), "stage workspace count 6");
     const char *revw = b0(h, obs_pending_review);
-    if (!has(revw, "error\t")) printf("DEBUG revw=[%.600s]\n", revw);
-    CHECK(has(revw, "error\t") && (has(revw, "conflict") || has(revw, "Switch to application 6")), "workspace count increase with Super+6 collision blocked with explanation");
-    CHECK(has(b0(h, obs_discard), "ok\t"), "discard workspace count");
+    CHECK(has(revw, "plan\t") && has(revw, "change\tworkspaces.count\tNumber of fixed workspaces\t5\t6\t") && !has(revw, "shortcut:wm:switch-to-workspace-6") && !has(revw, "shortcut:wm:move-to-workspace-6"), "workspace count review adds no keybindings");
+    const char *apw = b0(h, obs_apply);
+    CHECK(has(apw, "result\tcommitted\t"), "workspace count 6 applies without shortcut conflicts");
+    CHECK(has(b1(h, obs_page, "Workspaces"), "\t6\t6\t"), "workspace page shows count 6");
+    const char *scw0 = b0(h, obs_shortcuts);
+    CHECK(!has(scw0, "shortcut:wm:switch-to-workspace-6\t") && !has(scw0, "shortcut:wm:move-to-workspace-6\t"), "no automatic workspace 6 shortcuts created");
+    const char *uw0 = undo(h, 0);
+    CHECK(has(uw0, "result\tcommitted\t") && has(b1(h, obs_page, "Workspaces"), "\t5\t5\t"), "undo restores workspace count 5");
 
     /* plans: reset Media after change */
     CHECK(has(edit(h, "media.cava_bars", "50"), "ok\t"), "stage media 50");
@@ -295,38 +300,23 @@ int main(int argc, char **argv) {
         CHECK(has(b0(h, obs_status), "status\t0\t"), "rejected wallpaper leaves no pending change");
     }
 
-    /* workspace import with derived bindings after clearing conflicting app-switch shortcut */
+    /* workspace count import also adds no keybindings */
     {
-        char *clr = NULL;
-        memset(out,0,sizeof out);
-        obs_shortcut_clear(h, (const uint8_t*)"shortcut:shell:switch-to-application-6", strlen("shortcut:shell:switch-to-application-6"), (uint8_t*)out, sizeof out);
-        clr = g_strdup(out);
-        CHECK(has(clr, "ok\t"), "clear conflicting app-switch shortcut staged");
-        g_free(clr);
-        CHECK(has(b0(h, obs_apply), "result\tcommitted\t"), "app-switch shortcut cleared");
         char wpath[512]; snprintf(wpath,sizeof wpath,"%s/ws.json", tmp);
         FILE *f = fopen(wpath,"w");
-        fputs("{\"format\":\"obsidian-settings-export\",\"version\":1,\"settings\":[{\"id\":\"workspaces.dynamic_enabled\",\"value\":\"false\"},{\"id\":\"workspaces.count\",\"value\":\"6\"}]}", f);
+        fputs("{\"format\":\"obsidian-settings-export\",\"version\":1,\"settings\":[{\"id\":\"workspaces.count\",\"value\":\"6\"}]}", f);
         fclose(f);
         const char *pw = b1(h, obs_plan_import, wpath);
-        if (!has(pw, "shortcut:wm:switch-to-workspace-6")) { printf("DEBUG pw=[%.800s]\n", pw); }
-        CHECK(has(pw, "change\tworkspaces.count\t") && has(pw, "change\tshortcut:wm:switch-to-workspace-6\tSwitch to workspace 6\t\t<Super>6"), "import plan derives workspace 6 shortcut change");
+        CHECK(has(pw, "change\tworkspaces.count\tNumber of fixed workspaces\t5\t6\t") && !has(pw, "shortcut:wm:switch-to-workspace-6"), "workspace import plan has no derived shortcut changes");
         char tok2[128] = "";
         if (has(pw, "plan\t")) { const char *p = strchr(pw,'\t'); if (p) sscanf(p+1, "%127[^\t]", tok2); }
-        char sel[512]; snprintf(sel,sizeof sel,"workspaces.dynamic_enabled\nworkspaces.count\nshortcut:wm:switch-to-workspace-6\nshortcut:wm:move-to-workspace-6");
-        const char *pwa = plan_apply(h, tok2, sel);
-        if (!has(pwa, "result\tcommitted\t")) { char *e = esc(pwa); printf("DEBUG pwa=[%s]\n", e); g_free(e); }
-        CHECK(has(pwa, "result\tcommitted\t"), "import applies derived workspace bindings");
-        char wpath2[512];
-        memset(out,0,sizeof out);
-        /* verify shortcut via page model & shortcut list */
+        const char *pwa = plan_apply(h, tok2, "workspaces.count");
+        CHECK(has(pwa, "result\tcommitted\t"), "workspace import count applies");
+        CHECK(has(b1(h, obs_page, "Workspaces"), "\t6\t6\t"), "workspace count is 6 after import");
         const char *scw = b0(h, obs_shortcuts);
-        CHECK(has(scw, "shortcut:wm:switch-to-workspace-6\tWorkspaces\tSwitch to workspace 6\tGNOME window manager\tGlobal\t<Super>6"), "derived workspace 6 shortcut active");
-        CHECK(has(b1(h, obs_page, "Workspaces"), "\t6\t6\t"), "workspace count is 6");
+        CHECK(!has(scw, "shortcut:wm:switch-to-workspace-6\t") && !has(scw, "shortcut:wm:move-to-workspace-6\t"), "workspace import created no automatic shortcuts");
         const char *uw = undo(h, 0);
-        CHECK(has(uw, "result\tcommitted\t"), "undo removes derived workspace bindings and count");
-        CHECK(has(b1(h, obs_page, "Workspaces"), "\t"), "workspaces page renders after undo");
-        (void)wpath2;
+        CHECK(has(uw, "result\tcommitted\t") && has(b1(h, obs_page, "Workspaces"), "\t5\t5\t"), "undo import restores workspace count 5");
     }
 
     /* delete temp files */

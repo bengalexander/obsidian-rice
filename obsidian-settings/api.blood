@@ -21,7 +21,7 @@ fn page_description(page: str) -> str {
     if page == "Media" { return "Super+M media overlay settings, MPRIS observation and CAVA visualiser controls." }
     if page == "Terminal" { return "GNOME Terminal Obsidian profile settings, shell status and a read-only Debian branding preview." }
     if page == "Shortcuts" { return "Discoverable active keyboard bindings with capture, collision detection and protected controls." }
-    if page == "Workspaces" { return "Fixed workspace count, dynamic mode and coupled shortcut dependencies." }
+    if page == "Workspaces" { return "Workspace count, mode and linked shortcuts for this desktop." }
     if page == "Performance" { return "Read-only resource sampling while this page is visible, power profile and managed component health." }
     return "Snapshots, transactional history, import/export and recovery for managed Obsidian settings."
 }
@@ -50,7 +50,7 @@ fn section_subtitle(section: str) -> str {
     if section == "Hover dashboard" { return "Changes apply live where the extension reads the key per interaction, otherwise after extension reload/login." }
     if section == "Media overlay & visualiser" { return "The extension starts CAVA only while the overlay is open; playback is never interrupted by saving settings." }
     if section == "Terminal & shell" { return "GNOME Terminal profile is the deployed primary terminal; Kitty is not installed." }
-    if section == "Workspace configuration" { return "Fixed count, dynamic mode and coupled shortcut planning." }
+    if section == "Workspace configuration" { return "Obsidian starts with five fixed workspaces and numbered panel pills. Extra workspaces have no keyboard shortcuts by default; click their pills to switch." }
     if section == "Power & managed components" { return "Volatile power profile and read-only component status." }
     if section == "Backup & history actions" { return "Every mutation is snapshotted, journaled, verified and reversible." }
     if section == "Backup status" { return "Local user-only storage under the XDG data directory." }
@@ -223,7 +223,7 @@ fn overview_model(st: State) -> str needs { Host } {
     let ws_count = if ws_count_raw.is_empty() { "?".clone() } else { ws_count_raw }
     let ws_dynamic = gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "")
     let ws_val = if ws_dynamic == "true" { "Dynamic workspaces (fixed count ${ws_count} stored)".clone() } else { "Fixed workspaces · count ${ws_count}".clone() }
-    line_push(mut text, component_line("overview.workspaces", "Workspaces", ws_val, "Workspace count changes plan coupled switch/move bindings only when accelerators are free and confirmed.", "ok", "nav:Workspaces"))
+    line_push(mut text, component_line("overview.workspaces", "Workspaces", ws_val, "Extra workspaces are click-only: no keyboard shortcuts are added automatically; assign them manually in Shortcuts if wanted.", "ok", "nav:Workspaces"))
     line_push(mut text, component_line("overview.optional", "Optional utilities detected", shell_accessibility_present(st.ext_schema), "Detected from the deployed extension schema and settings; absent utilities are not presented as available.", "ok", ""))
     let latest_snap = snapshot_summary_text()
     line_push(mut text, component_line("overview.snapshot", "Latest snapshot", latest_snap, "Protected adoption baseline and manual snapshots are never auto-deleted; automatic rollback snapshots are pruned to bounded limits.", "ok", "nav:Backup"))

@@ -381,13 +381,12 @@ static void on_switch_active(GObject *obj, GParamSpec *pspec, gpointer data) {
     handle_edit_result(ctx->app, res, ctx->row);
 }
 
-static void on_spin_value(GObject *obj, GParamSpec *pspec, gpointer data) {
-    (void)pspec;
+static void on_spinbutton_changed(GtkSpinButton *spin, gpointer data) {
     RowCtx *ctx = data;
     if (ctx->loading) return;
-    double v = adw_spin_row_get_value(ADW_SPIN_ROW(obj));
+    int v = gtk_spin_button_get_value_as_int(spin);
     char buf[64];
-    g_snprintf(buf, sizeof buf, "%d", (int)llround(v));
+    g_snprintf(buf, sizeof buf, "%d", v);
     const char *res = B_edit(ctx->app->blood, ctx->id, buf);
     handle_edit_result(ctx->app, res, ctx->row);
 }
@@ -1761,18 +1760,24 @@ static GtkWidget *render_setting_row(App *a, AdwPreferencesGroup *group, char **
         int val = atoi(value);
         if (maxv < minv) { maxv = minv + 100; }
         if (stepv <= 0) stepv = 1;
-        AdwSpinRow *sp = ADW_SPIN_ROW(adw_spin_row_new_with_range((double)minv, (double)maxv, (double)stepv));
-        row = GTK_WIDGET(sp);
-        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(sp), FALSE);
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(sp), title);
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(sp), sub->str);
-        adw_spin_row_set_digits(sp, 0);
-        adw_spin_row_set_numeric(sp, TRUE);
-        adw_spin_row_set_value(sp, (double)val);
+        AdwActionRow *ar = ADW_ACTION_ROW(adw_action_row_new());
+        row = GTK_WIDGET(ar);
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(ar), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ar), title);
+        adw_action_row_set_subtitle(ar, sub->str);
+        GtkWidget *sb = gtk_spin_button_new_with_range((double)minv, (double)maxv, (double)stepv);
+        gtk_spin_button_set_digits(GTK_SPIN_BUTTON(sb), 0);
+        gtk_spin_button_set_numeric(GTK_SPIN_BUTTON(sb), TRUE);
+        gtk_spin_button_set_value(GTK_SPIN_BUTTON(sb), (double)val);
+        gtk_editable_set_width_chars(GTK_EDITABLE(sb), 6);
+        gtk_editable_set_alignment(GTK_EDITABLE(sb), 1.0f);
+        gtk_widget_set_valign(sb, GTK_ALIGN_CENTER);
+        set_accessible(sb, title);
         RowCtx *ctx = row_ctx_new(a, id, row);
         g_object_set_data_full(G_OBJECT(row), "obs-ctx", ctx, row_ctx_free);
-        g_signal_connect(sp, "notify::value", G_CALLBACK(on_spin_value), ctx);
-        gtk_widget_set_sensitive(row, writable);
+        g_signal_connect(sb, "value-changed", G_CALLBACK(on_spinbutton_changed), ctx);
+        gtk_widget_set_sensitive(sb, writable);
+        adw_action_row_add_suffix(ar, sb);
     } else if (g_strcmp0(kind, "enum") == 0) {
         AdwActionRow *ar = ADW_ACTION_ROW(adw_action_row_new());
         row = GTK_WIDGET(ar);

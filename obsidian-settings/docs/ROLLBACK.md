@@ -24,7 +24,7 @@ On first launch `obs_new()` creates the protected **Initial adoption snapshot** 
 
 ## Transaction flow and rollback (TX-01…TX-09)
 
-1. **Draft → Validated → Planned**: edits are staged in Blood state; validation runs at edit and again before apply; workspace-count expansion derives coupled shortcut operations, checks conflicts and blocks rather than overwriting existing bindings.
+1. **Draft → Validated → Planned**: edits are staged in Blood state; validation runs at edit and again before apply. Changing the workspace count updates only `num-workspaces`; no shortcuts are derived or overwritten (extra workspaces are click-only via numbered panel pills/overview, and shortcuts can be assigned manually in Shortcuts).
 2. **Snapshot + journal before first write**: immediately before writing, current live values/explicit-set state are re-read, an automatic rollback snapshot (`kind=transaction`, label `Before <plan/apply>`) is written, then `journal.json` is written with the before-state.
 3. **Apply + verify**: each GSettings/volatile operation is written through the typed adapter and read back; GSettings writes are checked against the normalized staged value (or `!user_set` for reset). A subprocess profile change is verified by reading the active profile back from power-profiles-daemon. Success is never inferred from a zero exit code alone.
 4. **Commit**: on success `journal.json` is removed, a `CommitRecord` is written with before/after changes and scopes, automatic snapshots are pruned (≤40 automatic transaction snapshots and ~10 MiB total; adoption/manual snapshots never pruned), and the UI reports **Applied and verified** with changed items/scopes.

@@ -1,5 +1,5 @@
 // Obsidian — separated top-bar islands:
-//   left   : five numbered workspace pills
+//   left   : numbered workspace pills (one per workspace, up to 10)
 //   centre : native GNOME date/clock button, restyled as an island
 //   right  : compact live status cluster (network, volume, battery, caffeine cup)
 //
@@ -34,7 +34,7 @@ class WorkspaceIsland extends St.BoxLayout {
     }
 
     _build() {
-        const count = Math.min(5, this._manager.get_n_workspaces());
+        const count = Math.min(10, this._manager.get_n_workspaces());
         for (let i = 0; i < count; i++) {
             const label = new St.Label({
                 text: `${i + 1}`,

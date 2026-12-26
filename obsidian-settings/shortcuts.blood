@@ -112,6 +112,16 @@ fn key_suffix(key: str) -> str {
 
 fn known_title(schema_kind: str, key: str) -> str {
     if schema_kind == "wm" {
+        if key == "switch-to-workspace-left" { return "Switch workspace left" }
+        if key == "switch-to-workspace-right" { return "Switch workspace right" }
+        if key == "switch-to-workspace-up" { return "Switch workspace up" }
+        if key == "switch-to-workspace-down" { return "Switch workspace down" }
+        if key == "switch-to-workspace-last" { return "Switch to last workspace" }
+        if key == "move-to-workspace-left" { return "Move window left" }
+        if key == "move-to-workspace-right" { return "Move window right" }
+        if key == "move-to-workspace-up" { return "Move window up" }
+        if key == "move-to-workspace-down" { return "Move window down" }
+        if key == "move-to-workspace-last" { return "Move window to last workspace" }
         if key.starts_with("switch-to-workspace-") {
             let n = key_suffix(key)
             if !n.is_empty() { return "Switch to workspace ${n}" }
@@ -126,16 +136,6 @@ fn known_title(schema_kind: str, key: str) -> str {
         if key == "maximize" { return "Maximize window" }
         if key == "unmaximize" { return "Unmaximize window" }
         if key == "minimize" { return "Minimize window" }
-        if key == "switch-to-workspace-left" { return "Switch workspace left" }
-        if key == "switch-to-workspace-right" { return "Switch workspace right" }
-        if key == "switch-to-workspace-up" { return "Switch workspace up" }
-        if key == "switch-to-workspace-down" { return "Switch workspace down" }
-        if key == "switch-to-workspace-last" { return "Switch to last workspace" }
-        if key == "move-to-workspace-left" { return "Move window left" }
-        if key == "move-to-workspace-right" { return "Move window right" }
-        if key == "move-to-workspace-up" { return "Move window up" }
-        if key == "move-to-workspace-down" { return "Move window down" }
-        if key == "move-to-workspace-last" { return "Move window to last workspace" }
     }
     if schema_kind == "shell" {
         if key == "toggle-application-view" { return "Application grid" }
@@ -215,7 +215,7 @@ fn add_schema_shortcuts(mut out: Vec<ShortcutInfo>, kind: str, schema: str, path
                 raw_val = s
             }
         }
-        let include_empty = !accels.is_empty() || kind == "obs" || !meta.default.trim().is_empty() || key.starts_with("switch-to-workspace-") || key.starts_with("move-to-workspace-")
+        let include_empty = !accels.is_empty() || kind == "obs" || !meta.default.trim().is_empty()
         if !include_empty { continue }
         let title = known_title(kind, key)
         let (protected, reason) = protected_reason_for(key)
@@ -341,7 +341,7 @@ pub fn collisions(views: Vec<ShortcutView>) -> Vec<ConflictPair> {
     out
 }
 
-pub fn conflict_for(views: Vec<ShortcutView>, target_id: str, proposed_canonical: str) -> Option<ShortcutView> {
+pub fn conflict_for(views: [ShortcutView], target_id: str, proposed_canonical: str) -> Option<ShortcutView> {
     for v in views {
         if v.info.id == target_id { continue }
         if v.canonical.contains(proposed_canonical) {

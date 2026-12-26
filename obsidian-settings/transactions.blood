@@ -131,57 +131,6 @@ fn expand_shortcut_pending(st: State, pc: PendingChange) -> Result<Vec<Op>, str>
     .Ok(ops)
 }
 
-fn derived_workspace_ops(st: State, current_count: i64, new_count: i64) -> Result<Vec<Op>, str> needs { Host } {
-    let ops: Vec<Op> = []
-    if new_count <= current_count || new_count <= 5 { return .Ok(ops) }
-    let views = shortcut_views(st.ext_schema, st.tp)
-    let effective = views_with_pending(views, st.pending)
-    let idx = 6i64
-    while idx <= new_count {
-        let n = std.text.show(idx)
-        let switch_key = "switch-to-workspace-${n}"
-        let move_key = "move-to-workspace-${n}"
-        let switch_accel = "<Super>${n}"
-        let move_accel = "<Super><Shift>${n}"
-        let k_i = 0u64
-        while k_i < 2u64 {
-            let key = if k_i == 0u64 { switch_key.clone() } else { move_key.clone() }
-            let accel = if k_i == 0u64 { switch_accel.clone() } else { move_accel.clone() }
-            k_i += 1u64
-            if !schema_keys_contains(WM_SCHEMA, key.clone()) {
-                return .Err("GNOME window-manager schema has no key ${key}")
-            }
-            let cur = gs_get_strv(WM_SCHEMA, key.clone(), "")
-            let cur_nonempty: Vec<str> = []
-            for x in cur { if !x.trim().is_empty() { cur_nonempty.push(x.clone()) } }
-            if !cur_nonempty.is_empty() {
-                let wanted = (canonical_accel(accel) ?? accel).clone()
-                let matches = cur_nonempty.len() == 1
-                if matches {
-                    let have = (canonical_accel(cur_nonempty[0]) ?? cur_nonempty[0].clone()).clone()
-                    matches = have == wanted
-                }
-                if !matches {
-                    return .Err("${key} already has binding '${std.text.join(cur_nonempty, ", ")}'; refusing to overwrite it. Resolve it in Shortcuts first.")
-                }
-                continue
-            }
-            let wanted = (canonical_accel(accel) ?? accel).clone()
-            let id = "shortcut:wm:${key}"
-            if conflict_for(effective.clone(), id.clone(), wanted.clone()) is .Some(other) {
-                return .Err("Workspace shortcut ${wanted} for ${key} conflicts with ${other.info.title}. Resolve or clear that shortcut first.")
-            }
-            ops.push(Op {
-                id, title: known_title("wm", key.clone()), scope: "Global".clone(), backend: "gsettings".clone(),
-                schema: WM_SCHEMA.clone(), key: key.clone(), path: "".clone(), value: wanted.clone(),
-                action: "set".clone(), before: "".clone(), before_was_set: false,
-            })
-        }
-        idx += 1i64
-    }
-    .Ok(ops)
-}
-
 pub fn expand_pending_one(st: State, pc: PendingChange) -> Result<Vec<Op>, str> needs { Host } {
     if pc.id.starts_with("shortcut:") {
         return expand_shortcut_pending(st, pc)
@@ -225,16 +174,11 @@ pub fn expand_pending_one(st: State, pc: PendingChange) -> Result<Vec<Op>, str> 
         if gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "") == "true" {
             return .Err("Dynamic workspaces are enabled; turn Dynamic workspaces off before changing the fixed workspace count.")
         }
-        let cur_s = gs_get_or(WMPREF_SCHEMA, "num-workspaces", "")
-        let cur = std.num.parse_i64(cur_s.trim()) catch { _ => 5i64 }
-        let new_n = std.num.parse_i64(value) catch { _ => return .Err("Invalid workspace count") }
         ops.push(Op {
             id: d.id.clone(), title: d.title.clone(), scope: d.apply_scope.clone(), backend: "workspace_count".clone(),
             schema: d.schema.clone(), key: d.key.clone(), path: d.path.clone(), value, action: "set".clone(),
             before: "", before_was_set: true,
         })
-        let derived = derived_workspace_ops(st, cur, new_n)?
-        for o in derived { ops.push(o.clone()) }
         return .Ok(ops)
     }
     ops.push(Op {

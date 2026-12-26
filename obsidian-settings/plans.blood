@@ -26,14 +26,33 @@ fn item_action(item: SnapItem) -> str {
     if item.was_set { "set".clone() } else { "reset".clone() }
 }
 
-fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool) -> Option<PlanChange> needs { Host } {
+fn current_value_for_desc(d: SettingDesc) -> Option<(str, bool)> needs { Host } {
+    if d.backend == "readout" || d.backend == "action" || d.backend == "link" { return .None }
+    if d.backend == "powerprofile" {
+        let active = parse_kv(power_info(), "active")
+        if active.is_empty() { return .None }
+        return .Some((active, true))
+    }
+    if d.backend == "wallpaper" {
+        let v = wallpaper_value()
+        if v == "Unavailable" { return .Some(("".clone(), false)) }
+        return .Some((v, gs_user_set(BG_SCHEMA, "picture-uri-dark", "")))
+    }
+    if d.schema.is_empty() || d.key.is_empty() { return .None }
+    if d.schema == TERM_SCHEMA && d.path.is_empty() { return .None }
+    .Some(read_typed_value(d.schema, d.key, d.path))
+}
+
+fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool, descs: [SettingDesc], views: [ShortcutView]) -> Option<PlanChange> needs { Host } {
     let action = item_action(item)
     if item.id.starts_with("shortcut:") {
-        let list = list_shortcuts(st.ext_schema, st.tp)
-        let info = find_shortcut(list, item.id)
         let title = if item.title.is_empty() { "Shortcut".clone() } else { item.title.clone() }
         let scope = if item.scope.is_empty() { "Global".clone() } else { item.scope.clone() }
-        if info is .None {
+        let found: Option<ShortcutView> = .None
+        for v in views {
+            if v.info.id == item.id { found = .Some(v.clone()); break }
+        }
+        if found is .None {
             return .Some(PlanChange {
                 id: item.id.clone(), title, current: "unavailable".clone(), proposed: item.value.clone(),
                 scope, enabled: false, note: "Shortcut is no longer present on this machine".clone(),
@@ -41,7 +60,8 @@ fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool) -> Op
                 value: item.value.clone(), action,
             })
         }
-        let info = info.unwrap_or(ShortcutInfo {})
+        let view = found.unwrap_or(ShortcutView {})
+        let info = view.info.clone()
         if info.id.starts_with("shortcut:custom:") {
             let paths = gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "")
             if !paths.contains(info.path) {
@@ -53,7 +73,6 @@ fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool) -> Op
                 })
             }
         }
-        let view = shortcut_view(info)
         if action == "reset" && !view.was_set { return .None }
         if action == "set" && view.value == item.value && view.was_set == item.was_set { return .None }
         let enabled = true
@@ -82,7 +101,6 @@ fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool) -> Op
             canon.push(c)
         }
         if strict_shortcuts && enabled && action == "set" {
-            let views = shortcut_views(st.ext_schema, st.tp)
             for c in canon {
                 if conflict_for(views, item.id, c) is .Some(other) {
                     enabled = false
@@ -125,7 +143,11 @@ fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool) -> Op
             value: item.value.clone(), action,
         })
     }
-    let d = find_setting(st.ext_schema, st.tp, item.id) ?? {
+    let found_desc: Option<SettingDesc> = .None
+    for dd in descs {
+        if dd.id == item.id { found_desc = .Some(dd.clone()); break }
+    }
+    let d = found_desc ?? {
         return .Some(PlanChange {
             id: item.id.clone(), title: item.title.clone(), current: "unavailable".clone(), proposed: item.value.clone(),
             scope: item.scope.clone(), enabled: false, note: "Unknown setting id".clone(),
@@ -136,7 +158,7 @@ fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool) -> Op
     if d.kind == "readout" || d.kind == "action" || d.kind == "link" || d.backend == "readout" || d.backend == "action" || d.backend == "link" {
         return .None
     }
-    let cur = current_value_for_id(st.ext_schema, st.tp, d.id) ?? ("unavailable".clone(), false)
+    let cur = current_value_for_desc(d) ?? ("unavailable".clone(), false)
     if action == "reset" && !cur.1 { return .None }
     let value = item.value.clone()
     let enabled = true
@@ -186,9 +208,9 @@ fn plan_change_for_item(st: State, item: SnapItem, strict_shortcuts: bool) -> Op
     })
 }
 
-fn simulate_plan_conflicts(changes: Vec<PlanChange>, st: State) -> Vec<str> needs { Host } {
+fn simulate_plan_conflicts(changes: Vec<PlanChange>, views_in: Vec<ShortcutView>) -> Vec<str> needs { Host } {
     let warnings: Vec<str> = []
-    let views = shortcut_views(st.ext_schema, st.tp)
+    let views = views_in.clone()
     for ch in changes {
         if !ch.enabled || !ch.id.starts_with("shortcut:") { continue }
         if ch.action == "reset" {
@@ -224,13 +246,15 @@ fn simulate_plan_conflicts(changes: Vec<PlanChange>, st: State) -> Vec<str> need
 
 fn build_plan(mut st: State, kind: str, title: str, items: Vec<SnapItem>, base_warning: str, strict_shortcuts: bool) -> Plan needs { Host } {
     let changes: Vec<PlanChange> = []
+    let descs = all_settings(st.ext_schema, st.tp)
+    let views = shortcut_views(st.ext_schema, st.tp)
     for item in items {
-        if plan_change_for_item(st, item, strict_shortcuts) is .Some(ch) {
+        if plan_change_for_item(st, item, strict_shortcuts, descs.view_of(), views.view_of()) is .Some(ch) {
             changes.push(ch)
         }
     }
     let warnings = base_warning.clone()
-    let conflict_warnings = simulate_plan_conflicts(changes.clone(), st)
+    let conflict_warnings = simulate_plan_conflicts(changes.clone(), views.clone())
     for w in conflict_warnings {
         if !warnings.is_empty() { warnings.push("\n") }
         warnings.push(w)
@@ -280,59 +304,6 @@ pub fn plan_restore_snapshot(mut st: State, id: str) -> Result<Plan, str> needs 
     let plan = build_plan(mut st, "restore", "Restore snapshot: ${snap.label}", snap.items, "Restores the managed values recorded in this snapshot. Snapshot files are user-only and never contain commands or personal files.", false)
     if plan.changes.len() == 0 { return .Err("The snapshot already matches the current managed settings.") }
     .Ok(plan)
-}
-
-fn append_derived_import_shortcuts(mut plan: Plan, mut seen: Vec<str>, st: State) needs { Host } {
-    let target_count = 0i64
-    for ch in plan.changes {
-        if ch.id == "workspaces.count" && ch.enabled {
-            target_count = std.num.parse_i64(ch.value.trim()) catch { _ => 0i64 }
-        }
-    }
-    if target_count <= 5 { return }
-    let cur_s = gs_get_or(WMPREF_SCHEMA, "num-workspaces", "")
-    let cur = std.num.parse_i64(cur_s.trim()) catch { _ => 5i64 }
-    let views = shortcut_views(st.ext_schema, st.tp)
-    let idx = 6i64
-    while idx <= target_count {
-        let n = std.text.show(idx)
-        let switch_key = "switch-to-workspace-${n}"
-        let move_key = "move-to-workspace-${n}"
-        let switch_accel = "<Super>${n}"
-        let move_accel = "<Super><Shift>${n}"
-        let k_i = 0u64
-        while k_i < 2u64 {
-            let key = if k_i == 0u64 { switch_key.clone() } else { move_key.clone() }
-            let accel = if k_i == 0u64 { switch_accel.clone() } else { move_accel.clone() }
-            k_i += 1u64
-            let id = "shortcut:wm:${key}"
-            if seen.contains(id.clone()) { continue }
-            let title = known_title("wm", key.clone())
-            let cur_accels = gs_get_strv(WM_SCHEMA, key.clone(), "")
-            let cur_nonempty: Vec<str> = []
-            for x in cur_accels { if !x.trim().is_empty() { cur_nonempty.push(x.clone()) } }
-            if cur_nonempty.len() > 0 || idx <= cur {
-                continue
-            }
-            let canonical = (canonical_accel(accel) ?? accel).clone()
-            let enabled = true
-            let note = "Derived from workspace count change".clone()
-            if conflict_for(views.clone(), id.clone(), canonical.clone()) is .Some(other) {
-                enabled = false
-                note = "Would conflict with ${other.info.title}; resolve that shortcut first".clone()
-            }
-            plan.changes.push(PlanChange {
-                id: id.clone(), title,
-                current: "".clone(),
-                proposed: canonical.clone(),
-                scope: "Global".clone(), enabled, note,
-                backend: "gsettings".clone(), schema: WM_SCHEMA.clone(), key: key.clone(), path: "".clone(),
-                value: canonical.clone(), action: "set".clone(),
-            })
-            seen.push(id)
-        }
-        idx += 1i64
-    }
 }
 
 pub fn plan_import(mut st: State, path: str) -> Result<Plan, str> needs { Host } {
@@ -411,10 +382,7 @@ pub fn plan_import(mut st: State, path: str) -> Result<Plan, str> needs { Host }
         warning.push(w)
     }
     let plan = build_plan(mut st, "import", "Review import: ${basename_of(path)}", items, warning, true)
-    let seen_ids: Vec<str> = []
-    for ch in plan.changes { seen_ids.push(ch.id.clone()) }
-    append_derived_import_shortcuts(mut plan, mut seen_ids, st)
-    let conflict_warnings = simulate_plan_conflicts(plan.changes.clone(), st)
+    let conflict_warnings = simulate_plan_conflicts(plan.changes.clone(), shortcut_views(st.ext_schema, st.tp))
     for w in conflict_warnings {
         if !plan.warning.is_empty() { plan.warning.push("\n") }
         plan.warning.push(w)
@@ -435,7 +403,7 @@ pub fn plan_recover(mut st: State) -> Result<Plan, str> needs { Host } {
     .Ok(plan)
 }
 
-fn expand_plan_change(st: State, move ch: PlanChange) -> Result<Vec<Op>, str> needs { Host } {
+fn expand_plan_change_with(st: State, move ch: PlanChange, descs: [SettingDesc], views: [ShortcutView]) -> Result<Vec<Op>, str> needs { Host } {
     let ops: Vec<Op> = []
     if ch.action == "reset" {
         if ch.id == "appearance.wallpaper" {
@@ -450,8 +418,12 @@ fn expand_plan_change(st: State, move ch: PlanChange) -> Result<Vec<Op>, str> ne
         return .Ok(ops)
     }
     if ch.id.starts_with("shortcut:") {
-        let list = list_shortcuts(st.ext_schema, st.tp)
-        if find_shortcut(list, ch.id) is .Some(info) {
+        let found: Option<ShortcutInfo> = .None
+        for v in views {
+            if v.info.id == ch.id { found = .Some(v.info.clone()); break }
+        }
+        if found is .Some(_) {
+            let info = found.unwrap_or(ShortcutInfo {})
             if info.protected { return .Err("Protected shortcut: ${info.protected_reason}") }
             if info.id.starts_with("shortcut:custom:") {
                 let paths = gs_get_strv(MEDIA_SCHEMA, "custom-keybindings", "")
@@ -512,7 +484,11 @@ fn expand_plan_change(st: State, move ch: PlanChange) -> Result<Vec<Op>, str> ne
         })
         return .Ok(ops)
     }
-    let d = find_setting(st.ext_schema, st.tp, ch.id) ?? return .Err("Unknown setting: ${ch.title}")
+    let found_desc: Option<SettingDesc> = .None
+    for dd in descs {
+        if dd.id == ch.id { found_desc = .Some(dd.clone()); break }
+    }
+    let d = found_desc ?? return .Err("Unknown setting: ${ch.title}")
     if !resolve_writable(d) { return .Err("Not writable: ${d.title}") }
     let value = validate_edit(d, ch.value) ?? return .Err("Invalid value for ${d.title}")
     if d.backend == "workspace_count" && gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "") == "true" {
@@ -537,10 +513,12 @@ pub fn apply_plan_selection(mut st: State, token: str, selected_ids: str) -> TxO
     st.plan = Plan {}
     let selected = split_lines(selected_ids)
     let ops: Vec<Op> = []
+    let descs = all_settings(st.ext_schema, st.tp)
+    let views = shortcut_views(st.ext_schema, st.tp)
     for ch in plan.changes {
         if !ch.enabled || !selected.contains(ch.id) { continue }
         let ch_owned = ch.clone()
-        let expanded = match expand_plan_change(st, move ch_owned) {
+        let expanded = match expand_plan_change_with(st, move ch_owned, descs.view_of(), views.view_of()) {
             .Ok(v) => v,
             .Err(msg) => {
                 out.status = "error".clone()

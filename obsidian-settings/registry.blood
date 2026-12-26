@@ -191,22 +191,22 @@ pub fn all_settings(ext_schema: str, tp: str) -> Vec<SettingDesc> needs { Host }
         "Launch a new GNOME Terminal window using the active Obsidian profile without closing or disrupting existing terminal windows.", "terminal launch test open"))
 
     // ---- Workspaces ----------------------------------------------------
-    v.push(desc("workspaces.count", "Workspaces", "int", "Fixed workspace count",
-        "Number of fixed GNOME workspaces (1–10). Increasing above the current count also plans Super+6…N switch/move bindings only when the accelerators are free and every affected shortcut is writable; collisions are reported in the change review. Reducing never closes windows. Has effect only when dynamic workspaces are off.",
-        "Live", WMPREF_SCHEMA, "num-workspaces", "", "workspace_count", 1, 10, 1, "", "workspaces", "workspaces count number fixed"))
+    v.push(desc("workspaces.count", "Workspaces", "int", "Number of fixed workspaces",
+        "How many fixed GNOME workspaces to use (1–10). The Obsidian baseline is 5. Adding workspaces does not add keyboard shortcuts for them: switch to extra workspaces by clicking their workspace pills in the panel (or in GNOME overview), or assign a shortcut yourself on the Shortcuts page. Lowering the count never closes apps. Only active when Dynamic workspaces is off.",
+        "Live", WMPREF_SCHEMA, "num-workspaces", "", "workspace_count", 1, 10, 1, "", "workspaces", "workspaces count number fixed click"))
     v.push(gs_desc("workspaces.dynamic_enabled", "Workspaces", "bool", "Dynamic workspaces",
-        "Use GNOME dynamic workspaces. Obsidian's baseline is five fixed workspaces with Super+1…5 and panel workspace pills; dynamic mode may make the fixed numeric shortcuts and workspace pills inconsistent. It is never enabled automatically.",
+        "Let GNOME create and remove workspaces automatically. Obsidian's baseline uses 5 fixed workspaces with numbered panel pills; dynamic mode may not match the fixed shortcuts and pills. It is not enabled automatically.",
         "Live", MUTTER_SCHEMA, "dynamic-workspaces", 0, 0, 0, "", "", "dynamic workspaces mutter"))
-    v.push(readout_desc("workspaces.mode", "Workspaces", "Workspace mode",
-        "Current GNOME workspace mode derived from org.gnome.mutter dynamic-workspaces.", "workspace mode fixed dynamic"))
-    v.push(readout_desc("workspaces.active", "Workspaces", "Active / occupied state",
-        "Active workspace and occupied state are not exposed through stable user-level GSettings or a documented session interface; GNOME Shell's evaluation interface is deliberately not used. Unavailable.", "active workspace occupied windows"))
-    v.push(readout_desc("workspaces.names", "Workspaces", "Workspace names / rules",
-        "GNOME Shell 48 on Wayland does not expose editable workspace names or window-placement rules through the settings used by this rice; org.gnome.desktop.wm.preferences workspace-names is not read by the Shell panel/overview. No synthetic name or rule controls are shown.", "workspace names labels rules placement"))
+    v.push(readout_desc("workspaces.mode", "Workspaces", "Current mode",
+        "Whether the desktop is using fixed or dynamic workspaces, and the current fixed count.", "workspace mode fixed dynamic"))
+    v.push(readout_desc("workspaces.active", "Workspaces", "Active workspace",
+        "GNOME Shell 48 on Wayland does not expose the active or occupied workspace state to apps through a stable settings or session interface. Shown as unavailable rather than guessed.", "active workspace occupied windows"))
+    v.push(readout_desc("workspaces.names", "Workspaces", "Workspace names",
+        "The Obsidian panel and GNOME Shell 48 overview do not use editable workspace names. Name and window-placement controls are not available here.", "workspace names labels rules placement"))
     v.push(readout_desc("workspaces.indicator", "Workspaces", "Panel workspace pills",
-        "The Obsidian panel builds its pills from Mutter's workspace manager and the fixed workspace count; it does not show custom names. Changes to count are reflected by the panel and shortcut service live.", "workspace pills indicator panel"))
+        "The Obsidian top-left panel shows a numbered pill for every workspace (up to 10) and highlights the active workspace. Click a pill to switch to that workspace.", "workspace pills indicator panel"))
     v.push(link_desc("workspaces.shortcuts_link", "Workspaces", "Workspace shortcuts",
-        "Open the Shortcuts page to review or edit workspace switch/move accelerators with collision detection.", "workspace shortcuts keybindings"))
+        "Open the Shortcuts page to view or edit workspace switch/move shortcuts. New workspaces are click-only unless you assign a shortcut manually.", "workspace shortcuts keybindings"))
 
     // ---- Performance ---------------------------------------------------
     v.push(desc("performance.power_profile", "Performance", "enum", "Power profile",
@@ -376,12 +376,14 @@ pub fn readout_value(id: str, ext_schema: str, tp: str) -> str needs { Host } {
     }
     if id == "workspaces.mode" {
         let d = gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "")
-        if d == "true" { return "Dynamic workspaces" }
-        return "Fixed workspaces (dynamic-workspaces=false)"
+        let count = gs_get_or(WMPREF_SCHEMA, "num-workspaces", "")
+        if d == "true" { return "Dynamic workspaces (fixed count stored: ${if count.is_empty() { "?" } else { count }})" }
+        if count.is_empty() { return "Fixed workspaces" }
+        return "Fixed workspaces: ${count}"
     }
-    if id == "workspaces.active" { return "Unavailable — not exposed by stable GNOME settings or session API" }
-    if id == "workspaces.names" { return "Not exposed by GNOME Shell 48 settings (read-only)" }
-    if id == "workspaces.indicator" { return "Obsidian panel workspace pills follow Mutter workspace manager (fixed geometry)" }
+    if id == "workspaces.active" { return "Not available on GNOME Shell 48 Wayland" }
+    if id == "workspaces.names" { return "Not editable on GNOME Shell 48" }
+    if id == "workspaces.indicator" { return "One numbered pill per workspace in the top-left panel (click to switch)" }
     if id == "performance.available_profiles" {
         let ps = power_available()
         if ps.is_empty() { return "Unavailable — power-profiles-daemon did not report profiles" }
