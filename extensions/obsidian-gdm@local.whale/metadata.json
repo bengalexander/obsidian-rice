@@ -1,0 +1,8 @@
+{
+  "uuid": "obsidian-gdm@local.whale",
+  "name": "Obsidian GDM Background",
+  "description": "Shows the Obsidian topographic wallpaper behind the GDM sign-in dialog.",
+  "shell-version": ["48"],
+  "session-modes": ["gdm"],
+  "version": 1
+}

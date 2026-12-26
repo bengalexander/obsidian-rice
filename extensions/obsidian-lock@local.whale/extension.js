@@ -76,10 +76,10 @@ export default class ObsidianLockExtension extends Extension {
             return;
         }
 
-        const shieldGroup = Main.layoutManager.screenShieldGroup;
+        const dialogGroup = dialog.get_parent();
         const monitor = Main.layoutManager.primaryMonitor ??
             Main.layoutManager.monitors[0];
-        if (!shieldGroup || !monitor)
+        if (!dialogGroup || !monitor)
             return;
 
         const bgFile = GLib.build_filenamev([this.path, 'lock-background.png']);
@@ -94,7 +94,10 @@ export default class ObsidianLockExtension extends Extension {
             height: monitor.height,
             style: `background-image: url("file://${bgFile}"); background-size: cover; background-color: #080808;`,
         });
-        shieldGroup.insert_child_at_index(actor, 0);
+        // Insert above the opaque #lockDialogGroup background but below the
+        // UnlockDialog itself, so the wallpaper is visible when the native
+        // blurred background group is hidden below.
+        dialogGroup.insert_child_at_index(actor, 0);
         this._actor = actor;
 
         if (dialog._backgroundGroup) {

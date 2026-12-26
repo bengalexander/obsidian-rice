@@ -1,0 +1,7 @@
+/* GDM's #lockDialogGroup paints an opaque solid background over the desktop
+   wallpaper; replace it with the Obsidian topographic wallpaper. */
+#lockDialogGroup {
+  background-image: url("file:///usr/share/backgrounds/obsidian/obsidian-topo-sparse.png");
+  background-size: cover;
+  background-color: #080808;
+}
