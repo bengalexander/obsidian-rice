@@ -1,0 +1,745 @@
+/* ==========================================================================
+   Obsidian — GNOME Shell extension stylesheet
+   Palette: bg #080808, surface #151515/#191919, widget #242424,
+            raised #303030, border #383838, text #F5F5F5/#CCCCCC/#A0A0A0,
+            active #EEEEEE with #111111 text.
+   ========================================================================== */
+
+/* ----------------------------------------------------------------- panel */
+#panel.obsidian-panel {
+  background-color: transparent;
+  height: 44px;
+  padding: 0 12px;
+  font-family: Inter, sans-serif;
+  font-weight: normal;
+}
+
+.obsidian-island {
+  background-color: rgba(25, 25, 25, 0.96);
+  border: 1px solid rgba(56, 56, 56, 0.85);
+  border-radius: 17px;
+  margin: 6px 8px;
+  color: #f5f5f5;
+}
+
+/* ------------------------------------------------ left: workspace pills */
+.obsidian-workspaces {
+  padding: 3px 4px;
+  spacing: 2px;
+}
+
+.obsidian-ws-button {
+  background-color: transparent;
+  border-radius: 13px;
+  padding: 0;
+  min-width: 26px;
+  min-height: 26px;
+  color: #a0a0a0;
+}
+
+.obsidian-ws-button:hover {
+  background-color: #303030;
+}
+
+.obsidian-ws-button:focus {
+  border: 1px solid #a0a0a0;
+}
+
+.obsidian-ws-button.active {
+  background-color: #eeeeee;
+}
+
+.obsidian-ws-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: #a0a0a0;
+  padding: 0 2px;
+}
+
+.obsidian-ws-button.active .obsidian-ws-label {
+  color: #111111;
+  font-weight: 700;
+}
+
+/* ------------------------------------------------- centre: native clock */
+.obsidian-clock-container {
+  background-color: rgba(25, 25, 25, 0.96);
+  border: 1px solid rgba(56, 56, 56, 0.85);
+  border-radius: 999px;
+  margin: 6px 0;
+  padding: 0;
+}
+
+.obsidian-clock-container .clock-display-box {
+  spacing: 5px;
+}
+
+.obsidian-island-expand {
+  padding: 0;
+}
+
+.obsidian-island-expand-box {
+  spacing: 7px;
+  padding-right: 4px;
+}
+
+.obsidian-island-text {
+  font-family: Inter, sans-serif;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: #cccccc;
+}
+
+.obsidian-island-text.obsidian-island-track {
+  font-weight: 500;
+  color: #f5f5f5;
+}
+
+.obsidian-island-art {
+  background-color: #242424;
+  border: 1px solid #383838;
+  border-radius: 7px;
+}
+
+.obsidian-island-art-icon {
+  icon-size: 13px;
+  color: #cccccc;
+}
+
+.obsidian-eq {
+  width: 14px;
+  height: 14px;
+  color: #eeeeee;
+}
+
+#panel .panel-button.obsidian-clock-island {
+  padding: 0 6px;
+  -natural-hpadding: 6px;
+  -minimum-hpadding: 6px;
+}
+
+#panel .panel-button.obsidian-clock-island .clock {
+  font-family: Inter, sans-serif;
+  font-weight: 300;
+  font-size: 14px;
+  color: #f5f5f5;
+  padding: 0 8px;
+}
+
+/* --------------------------------------------------- right: status cluster */
+.obsidian-status {
+  padding: 3px 10px;
+}
+
+.obsidian-status:hover {
+  background-color: #242424;
+}
+
+.obsidian-status:focus {
+  border: 1px solid #a0a0a0;
+}
+
+.obsidian-status-box {
+  spacing: 7px;
+}
+
+.obsidian-status-icon {
+  icon-size: 15px;
+  color: #f5f5f5;
+}
+
+.obsidian-status-cup {
+  color: #eeeeee;
+}
+
+.obsidian-chevron {
+  icon-size: 10px;
+  color: #a0a0a0;
+}
+
+/* ====================================================== system dashboard */
+.obsidian-dashboard {
+  background-color: rgba(21, 21, 21, 0.985);
+  border: 1px solid #383838;
+  border-radius: 22px;
+  padding: 14px;
+  spacing: 10px;
+  min-width: 332px;
+  color: #f5f5f5;
+}
+
+.obsidian-dash-header {
+  spacing: 10px;
+}
+
+.obsidian-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  background-color: #242424;
+  border: 1px solid #303030;
+}
+
+.obsidian-avatar-icon {
+  icon-size: 20px;
+  color: #cccccc;
+}
+
+.obsidian-user-block {
+  spacing: 0;
+}
+
+.obsidian-user-name {
+  font-family: Inter, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f5f5f5;
+}
+
+.obsidian-date-label {
+  font-family: Inter, sans-serif;
+  font-size: 11px;
+  color: #a0a0a0;
+}
+
+.obsidian-icon-button {
+  background-color: #242424;
+  border-radius: 14px;
+  padding: 7px;
+  color: #f5f5f5;
+}
+
+.obsidian-icon-button:hover {
+  background-color: #303030;
+}
+
+.obsidian-icon {
+  icon-size: 16px;
+  color: #f5f5f5;
+}
+
+/* ---------------------------------------------------------- radio tiles */
+.obsidian-toggle-grid {
+  spacing: 8px;
+}
+
+.obsidian-tile-wrap {
+  background-color: #242424;
+  border-radius: 14px;
+}
+
+.obsidian-tile {
+  background-color: transparent;
+  border-radius: 14px;
+  padding: 8px 2px 8px 10px;
+}
+
+.obsidian-tile-box {
+  spacing: 8px;
+}
+
+.obsidian-tile-icon {
+  icon-size: 18px;
+  color: #cccccc;
+}
+
+.obsidian-tile-texts {
+  spacing: 0;
+}
+
+.obsidian-tile-title {
+  font-family: Inter, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f5f5f5;
+}
+
+.obsidian-tile-status {
+  font-family: Inter, sans-serif;
+  font-size: 10px;
+  color: #a0a0a0;
+}
+
+.obsidian-tile-more {
+  background-color: transparent;
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.obsidian-tile-more:hover {
+  background-color: #303030;
+}
+
+.obsidian-tile-more-icon {
+  icon-size: 12px;
+  color: #a0a0a0;
+}
+
+.obsidian-tile-wrap.active {
+  background-color: #eeeeee;
+}
+
+.obsidian-tile-wrap.active .obsidian-tile-icon,
+.obsidian-tile-wrap.active .obsidian-tile-title,
+.obsidian-tile-wrap.active .obsidian-tile-more-icon {
+  color: #111111;
+}
+
+.obsidian-tile-wrap.active .obsidian-tile-status {
+  color: rgba(17, 17, 17, 0.72);
+}
+
+.obsidian-tile-wrap.active .obsidian-tile-more:hover {
+  background-color: rgba(17, 17, 17, 0.14);
+}
+
+/* ------------------------------------------------------------- caffeine */
+.obsidian-caffeine {
+  background-color: #242424;
+  border-radius: 16px;
+  padding: 9px 12px;
+}
+
+.obsidian-caffeine:hover {
+  background-color: #303030;
+}
+
+.obsidian-caffeine:focus {
+  border: 1px solid #a0a0a0;
+}
+
+.obsidian-caffeine-box {
+  spacing: 10px;
+}
+
+.obsidian-caffeine-icon {
+  icon-size: 20px;
+  color: #f5f5f5;
+}
+
+.obsidian-caffeine-icon.active {
+  color: #111111;
+}
+
+.obsidian-caffeine-texts {
+  spacing: 0;
+}
+
+.obsidian-caffeine-title {
+  font-family: Inter, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f5f5f5;
+}
+
+.obsidian-caffeine-subtitle {
+  font-family: Inter, sans-serif;
+  font-size: 10px;
+  color: #a0a0a0;
+}
+
+.obsidian-switch {
+  background-color: #383838;
+  border-radius: 10px;
+  padding: 2px;
+  width: 34px;
+  height: 20px;
+}
+
+.obsidian-switch-knob {
+  background-color: #cccccc;
+  border-radius: 8px;
+}
+
+.obsidian-caffeine.active {
+  background-color: #eeeeee;
+}
+
+.obsidian-caffeine.active:hover {
+  background-color: #f5f5f5;
+}
+
+.obsidian-caffeine.active .obsidian-caffeine-icon,
+.obsidian-caffeine.active .obsidian-caffeine-title {
+  color: #111111;
+}
+
+.obsidian-caffeine.active .obsidian-caffeine-subtitle {
+  color: rgba(17, 17, 17, 0.68);
+}
+
+.obsidian-caffeine.active .obsidian-switch {
+  background-color: #111111;
+}
+
+.obsidian-caffeine.active .obsidian-switch-knob {
+  background-color: #eeeeee;
+}
+
+/* -------------------------------------------------------------- sliders */
+.obsidian-slider-row {
+  spacing: 8px;
+  padding: 0 2px;
+}
+
+.obsidian-slider-icon {
+  icon-size: 16px;
+  color: #cccccc;
+}
+
+.obsidian-slider-icon-button {
+  background-color: transparent;
+  padding: 2px;
+  border-radius: 8px;
+}
+
+.obsidian-slider-icon-button:hover {
+  background-color: #303030;
+}
+
+.obsidian-slider-bin {
+  min-height: 22px;
+}
+
+.obsidian-slider-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: #a0a0a0;
+  min-width: 42px;
+  text-align: right;
+}
+
+.obsidian-slider-bin .slider {
+  -barlevel-height: 4px;
+  -barlevel-background-color: #303030;
+  -barlevel-active-background-color: #eeeeee;
+  -barlevel-overdrive-color: #c96a6a;
+  -slider-handle-radius: 7px;
+  color: #eeeeee;
+}
+
+/* -------------------------------------------------------------- metrics */
+.obsidian-metrics {
+  spacing: 8px;
+}
+
+.obsidian-metric {
+  background-color: #191919;
+  border-radius: 14px;
+  padding: 8px 10px;
+  spacing: 7px;
+}
+
+.obsidian-ring {
+  width: 44px;
+  height: 44px;
+}
+
+.obsidian-metric-texts {
+  spacing: 0;
+}
+
+.obsidian-metric-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f5f5f5;
+}
+
+.obsidian-metric-name {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  color: #a0a0a0;
+}
+
+.obsidian-battery-status {
+  font-family: Inter, sans-serif;
+  font-size: 10px;
+  color: #a0a0a0;
+}
+
+/* ---------------------------------------------------------- temperatures */
+.obsidian-temps {
+  spacing: 8px;
+}
+
+.obsidian-temp {
+  background-color: #191919;
+  border-radius: 10px;
+  padding: 6px 8px;
+  spacing: 1px;
+}
+
+.obsidian-temp-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f5f5f5;
+}
+
+.obsidian-temp-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  color: #a0a0a0;
+}
+
+.obsidian-temp.hot .obsidian-temp-value {
+  color: #c96a6a;
+}
+
+/* ------------------------------------------------------------- power row */
+.obsidian-power-row {
+  spacing: 6px;
+}
+
+.obsidian-power-button {
+  background-color: #242424;
+  border-radius: 12px;
+  padding: 8px 6px;
+}
+
+.obsidian-power-button:hover {
+  background-color: #303030;
+}
+
+.obsidian-power-icon {
+  icon-size: 16px;
+  color: #f5f5f5;
+}
+
+.obsidian-power-label {
+  font-family: Inter, sans-serif;
+  font-size: 9px;
+  color: #a0a0a0;
+}
+
+/* ========================================================= media overlay */
+.obsidian-media {
+  background-color: rgba(21, 21, 21, 0.985);
+  border: 1px solid #383838;
+  border-radius: 22px;
+  padding: 16px 18px;
+  spacing: 12px;
+  min-width: 428px;
+  color: #f5f5f5;
+}
+
+.obsidian-media-header {
+  spacing: 8px;
+}
+
+.obsidian-media-kicker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  color: #a0a0a0;
+}
+
+.obsidian-media-empty {
+  spacing: 8px;
+  padding: 26px 10px 30px 10px;
+}
+
+.obsidian-empty-icon {
+  icon-size: 42px;
+  color: #cccccc;
+}
+
+.obsidian-empty-title {
+  font-family: Inter, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f5f5f5;
+}
+
+.obsidian-empty-subtitle {
+  font-family: Inter, sans-serif;
+  font-size: 11px;
+  color: #a0a0a0;
+}
+
+.obsidian-empty-button {
+  background-color: #eeeeee;
+  border-radius: 14px;
+  padding: 7px 18px;
+  margin-top: 6px;
+  color: #111111;
+}
+
+.obsidian-empty-button:hover {
+  background-color: #f5f5f5;
+}
+
+.obsidian-empty-button StLabel {
+  color: #111111;
+  font-family: Inter, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.obsidian-player-area {
+  spacing: 12px;
+}
+
+.obsidian-meta-row {
+  spacing: 14px;
+}
+
+.obsidian-art {
+  width: 104px;
+  height: 104px;
+  border-radius: 12px;
+  background-color: #242424;
+  border: 1px solid #303030;
+}
+
+.obsidian-art-fallback {
+  icon-size: 34px;
+  color: #a0a0a0;
+}
+
+.obsidian-meta-info {
+  spacing: 2px;
+}
+
+.obsidian-track-title {
+  font-family: Inter, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f5f5f5;
+}
+
+.obsidian-track-artist {
+  font-family: Inter, sans-serif;
+  font-size: 12px;
+  color: #cccccc;
+}
+
+.obsidian-track-album {
+  font-family: Inter, sans-serif;
+  font-size: 11px;
+  color: #a0a0a0;
+}
+
+.obsidian-source-button {
+  background-color: #242424;
+  border-radius: 10px;
+  padding: 3px 9px;
+  margin-top: 5px;
+}
+
+.obsidian-source-button:hover {
+  background-color: #303030;
+}
+
+.obsidian-source-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: #cccccc;
+}
+
+.obsidian-spectrum-wrap {
+  padding: 2px 0;
+  min-height: 64px;
+}
+
+.obsidian-spectrum-message {
+  font-family: Inter, sans-serif;
+  font-size: 11px;
+  color: #a0a0a0;
+}
+
+.obsidian-seek-row {
+  spacing: 8px;
+}
+
+.obsidian-time-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: #a0a0a0;
+  min-width: 34px;
+}
+
+.obsidian-transport {
+  spacing: 16px;
+}
+
+.obsidian-transport-button {
+  background-color: transparent;
+  border-radius: 999px;
+  padding: 8px;
+}
+
+.obsidian-transport-button:hover {
+  background-color: #303030;
+}
+
+.obsidian-transport-icon {
+  icon-size: 20px;
+  color: #f5f5f5;
+}
+
+.obsidian-player-volume-row {
+  spacing: 8px;
+}
+
+.obsidian-player-volume-icon {
+  icon-size: 14px;
+  color: #a0a0a0;
+}
+
+/* ============================================================ help overlay */
+.obsidian-help {
+  background-color: rgba(21, 21, 21, 0.985);
+  border: 1px solid #383838;
+  border-radius: 22px;
+  padding: 18px 22px 14px 22px;
+  spacing: 10px;
+  min-width: 520px;
+  color: #f5f5f5;
+}
+
+.obsidian-help-section {
+  spacing: 6px;
+}
+
+.obsidian-help-section-title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 1.5px;
+  color: #a0a0a0;
+  padding-top: 4px;
+}
+
+.obsidian-help-row {
+  spacing: 12px;
+}
+
+.obsidian-help-key-bin {
+  background-color: #242424;
+  border: 1px solid #383838;
+  border-radius: 8px;
+  padding: 3px 9px;
+  min-width: 172px;
+}
+
+.obsidian-help-key {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #f5f5f5;
+}
+
+.obsidian-help-desc {
+  font-family: Inter, sans-serif;
+  font-size: 12px;
+  color: #cccccc;
+}
+
+.obsidian-help-footer {
+  font-family: Inter, sans-serif;
+  font-size: 10.5px;
+  color: #8f8f8f;
+  padding-top: 2px;
+}

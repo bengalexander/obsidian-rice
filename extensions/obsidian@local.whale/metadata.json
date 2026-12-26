@@ -1,0 +1,10 @@
+{
+  "uuid": "obsidian@local.whale",
+  "name": "Obsidian",
+  "description": "Obsidian — monochrome topographic desktop: separated status bar, workspace pills, hover control centre with Caffeine, and an MPRIS + CAVA media overlay.",
+  "shell-version": ["48"],
+  "settings-schema": "org.gnome.shell.extensions.obsidian",
+  "gettext-domain": "obsidian",
+  "url": "https://local.whale/obsidian",
+  "version": 1
+}

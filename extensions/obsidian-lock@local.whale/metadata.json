@@ -1,0 +1,8 @@
+{
+  "uuid": "obsidian-lock@local.whale",
+  "name": "Obsidian Lock Screen",
+  "description": "Obsidian styling and topography background for the GNOME lock screen.",
+  "shell-version": ["48"],
+  "session-modes": ["user", "unlock-dialog"],
+  "version": 2
+}

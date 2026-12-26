@@ -1,0 +1,60 @@
+# Obsidian — monochrome topographic Plymouth splash
+# Background: sparse contour art; centre: Debian 13 logo + caption + rotating ring.
+
+wx = Window.GetX();
+wy = Window.GetY();
+ww = Window.GetWidth();
+wh = Window.GetHeight();
+
+# ---- background (scale to cover the screen) -------------------------------
+bg = Image("background.png");
+screen_ratio = ww / wh;
+bg_ratio = bg.GetWidth() / bg.GetHeight();
+if (screen_ratio > bg_ratio) {
+    s = ww / bg.GetWidth();
+} else {
+    s = wh / bg.GetHeight();
+}
+bg = bg.Scale(Math.Int(bg.GetWidth() * s), Math.Int(bg.GetHeight() * s));
+bg_sprite = Sprite(bg);
+bg_sprite.SetPosition(wx + (ww - bg.GetWidth()) / 2, wy + (wh - bg.GetHeight()) / 2, -10000);
+
+# ---- Debian 13 wordmark ----------------------------------------------------
+logo = Image("logo.png");
+logo_scale = Math.Min(ww * 0.25 / logo.GetWidth(), wh * 0.16 / logo.GetHeight());
+if (logo_scale > 1.6) logo_scale = 1.6;
+lw = logo.GetWidth() * logo_scale;
+lh = logo.GetHeight() * logo_scale;
+logo = logo.Scale(Math.Int(lw), Math.Int(lh));
+logo_x = wx + (ww - lw) / 2;
+logo_y = wy + wh * 0.43 - lh / 2;
+logo_sprite = Sprite(logo);
+logo_sprite.SetPosition(logo_x, logo_y, -100);
+
+# ---- caption ---------------------------------------------------------------
+cap = Image("caption.png");
+cap_x = wx + (ww - cap.GetWidth()) / 2;
+cap_y = logo_y + lh + 24;
+cap_sprite = Sprite(cap);
+cap_sprite.SetPosition(cap_x, cap_y, -100);
+
+# ---- rotating ring throbber ------------------------------------------------
+frames = [];
+for (i = 0; i < 24; i++) {
+    frames[i] = Image("throbber-" + i + ".png");
+}
+ring_x = wx + (ww - frames[0].GetWidth()) / 2;
+ring_y = cap_y + cap.GetHeight() + 40;
+ring_sprite = Sprite(frames[0]);
+ring_sprite.SetPosition(ring_x, ring_y, -100);
+
+global.frame = 0;
+global.refresh_iter = 0;
+fun refresh_callback() {
+    global.refresh_iter = (global.refresh_iter + 1) % 3;
+    if (global.refresh_iter == 0) {
+        global.frame = (global.frame + 1) % 24;
+        ring_sprite.SetImage(frames[global.frame]);
+    }
+}
+Plymouth.SetRefreshFunction(refresh_callback);

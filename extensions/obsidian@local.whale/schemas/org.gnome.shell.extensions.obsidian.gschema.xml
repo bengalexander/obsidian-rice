@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.obsidian" path="/org/gnome/shell/extensions/obsidian/">
+    <key name="panel-enabled" type="b">
+      <default>true</default>
+      <summary>Obsidian panel islands</summary>
+      <description>Style the top bar as three separated islands with workspace pills and compact status icons.</description>
+    </key>
+    <key name="dashboard-enabled" type="b">
+      <default>true</default>
+      <summary>Hover system dashboard</summary>
+      <description>Enable the hover-activated control centre under the right status island.</description>
+    </key>
+    <key name="caffeine-enabled" type="b">
+      <default>true</default>
+      <summary>Caffeine pill</summary>
+      <description>Show the Caffeine inhibitor pill in the system dashboard.</description>
+    </key>
+    <key name="caffeine-default-on" type="b">
+      <default>true</default>
+      <summary>Start with Caffeine on</summary>
+      <description>Acquire the keep-awake inhibitor automatically at login; the dashboard pill can still switch it off for the current session.</description>
+    </key>
+    <key name="media-enabled" type="b">
+      <default>true</default>
+      <summary>Media overlay</summary>
+      <description>Enable the Super+M media dashboard with MPRIS controls and CAVA spectrum.</description>
+    </key>
+    <key name="hover-delay" type="i">
+      <range min="0" max="1000"/>
+      <default>140</default>
+      <summary>Hover open delay (ms)</summary>
+      <description>Delay before the system dashboard opens when the pointer enters the right island.</description>
+    </key>
+    <key name="hide-delay" type="i">
+      <range min="100" max="2000"/>
+      <default>300</default>
+      <summary>Hover close delay (ms)</summary>
+      <description>Delay before the system dashboard closes after the pointer leaves it.</description>
+    </key>
+    <key name="animation-enabled" type="b">
+      <default>true</default>
+      <summary>Animations</summary>
+      <description>Animate the dashboard and media overlay; inactive when system animations are disabled.</description>
+    </key>
+    <key name="media-keybinding" type="as">
+      <default>['&lt;Super&gt;m']</default>
+      <summary>Media dashboard shortcut</summary>
+    </key>
+    <key name="kitty-keybinding" type="as">
+      <default>['&lt;Super&gt;q']</default>
+      <summary>Launch/focus Kitty</summary>
+    </key>
+    <key name="spotify-keybinding" type="as">
+      <default>['&lt;Super&gt;s']</default>
+      <summary>Launch/focus Spotify</summary>
+    </key>
+    <key name="files-keybinding" type="as">
+      <default>['&lt;Super&gt;e']</default>
+      <summary>Launch/focus Files</summary>
+    </key>
+    <key name="help-keybinding" type="as">
+      <default>['&lt;Super&gt;h']</default>
+      <summary>Keyboard shortcuts help</summary>
+      <description>Toggle the Obsidian keyboard shortcuts overlay.</description>
+    </key>
+    <key name="dismiss-keybinding" type="as">
+      <default>['Escape']</default>
+      <summary>Dismiss overlays</summary>
+      <description>Keybinding active only while the system dashboard or media overlay is open.</description>
+    </key>
+    <key name="cava-enabled" type="b">
+      <default>true</default>
+      <summary>Audio spectrum visualiser</summary>
+      <description>Use CAVA to render live audio spectrum bars while the media dashboard is open.</description>
+    </key>
+    <key name="cava-bars" type="i">
+      <range min="16" max="64"/>
+      <default>40</default>
+      <summary>Spectrum bar count</summary>
+    </key>
+    <key name="cava-framerate" type="i">
+      <range min="15" max="60"/>
+      <default>60</default>
+      <summary>Spectrum target frame rate</summary>
+    </key>
+  </schema>
+</schemalist>

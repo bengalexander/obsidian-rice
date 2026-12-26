@@ -1,0 +1,19 @@
+# Personal / local-only files (never publish)
+Whale-Setup-Log.md
+obsidian-rice-backups/
+*.bak
+*.local
+
+# Python
+__pycache__/
+*.pyc
+
+# Logs and temporary files
+*.log
+/tmp/
+.DS_Store
+
+# Secrets / local environment
+.env
+*.key
+*.pem

@@ -1,0 +1,40 @@
+# Obsidian rice — restrained Starship prompt with Nerd Font icons.
+format = "[$username](bold white)[$hostname](bold white) [$directory](fg:#a0a0a0)$git_branch$python$golang $character"
+
+add_newline = false
+
+[username]
+style_user = "bold white"
+style_root = "bold white"
+format = "[ $user]($style)"
+show_always = true
+
+[hostname]
+style = "bold white"
+format = "[@$hostname]($style)"
+ssh_only = false
+trim_at = "."
+
+[directory]
+style = "fg:#a0a0a0"
+format = "[ $path]($style)"
+truncate_to_repo = true
+truncation_length = 3
+
+[git_branch]
+format = " [ $branch](fg:#cccccc)"
+style = "fg:#cccccc"
+
+[python]
+format = " [ $version](fg:#a0a0a0)"
+
+[golang]
+format = " [ $version](fg:#a0a0a0)"
+
+[character]
+success_symbol = "[❯](bold white)"
+error_symbol = "[❯](bold #c96a6a)"
+vimcmd_symbol = "[❮](bold white)"
+
+[cmd_duration]
+disabled = true

@@ -1,0 +1,151 @@
+/* ==========================================================================
+   Obsidian — GNOME lock screen (unlock dialog) styling
+   Scoped to .unlock-dialog so nothing here affects the unlocked desktop.
+   ========================================================================== */
+
+/* ---- clock ---------------------------------------------------------------- */
+.unlock-dialog .unlock-dialog-clock {
+  spacing: 0.9em;
+}
+
+.unlock-dialog .unlock-dialog-clock .unlock-dialog-clock-time {
+  font-family: Inter, sans-serif;
+  font-weight: 200;
+  font-size: 6.4em;
+  letter-spacing: -2px;
+  color: #f5f5f5;
+}
+
+.unlock-dialog .unlock-dialog-clock .unlock-dialog-clock-date {
+  font-family: Inter, sans-serif;
+  font-weight: 400;
+  font-size: 1.08em;
+  letter-spacing: 0.6px;
+  color: #a0a0a0;
+}
+
+.unlock-dialog .unlock-dialog-clock .unlock-dialog-clock-hint {
+  margin-top: 1.4em;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background-color: rgba(21, 21, 21, 0.86);
+  border: 1px solid #383838;
+  color: #cccccc;
+  font-family: Inter, sans-serif;
+  font-weight: 500;
+  font-size: 0.85em;
+}
+
+/* ---- auth prompt ---------------------------------------------------------- */
+.unlock-dialog .user-widget.vertical {
+  spacing: 16px;
+}
+
+.unlock-dialog .user-widget.vertical .user-icon {
+  icon-size: 112px;
+  background-color: rgba(21, 21, 21, 0.9);
+  color: #f5f5f5;
+  box-shadow: inset 0 0 0 1px #383838;
+}
+
+.unlock-dialog .user-widget.vertical .user-icon StIcon {
+  padding: 24px;
+}
+
+.unlock-dialog .user-widget.vertical .user-widget-label {
+  font-family: Inter, sans-serif;
+  font-weight: 500;
+  font-size: 1.15em;
+  color: #f5f5f5;
+  margin-bottom: 0.4em;
+}
+
+.unlock-dialog .login-dialog-prompt-entry {
+  font-family: Inter, sans-serif;
+  font-size: 1em;
+  padding: 11px 20px;
+  min-height: 24px;
+  border-radius: 999px;
+  background-color: rgba(17, 17, 17, 0.92);
+  border: 1px solid #383838;
+  color: #f5f5f5;
+}
+
+.unlock-dialog .login-dialog-prompt-entry:hover {
+  background-color: rgba(24, 24, 24, 0.94);
+  color: #f5f5f5;
+}
+
+.unlock-dialog .login-dialog-prompt-entry:focus {
+  box-shadow: inset 0 0 0 2px rgba(238, 238, 238, 0.5) !important;
+  background-color: rgba(17, 17, 17, 0.96);
+  color: #f5f5f5;
+}
+
+.unlock-dialog .login-dialog-prompt-entry:insensitive {
+  background-color: rgba(17, 17, 17, 0.65);
+  color: #a0a0a0;
+}
+
+.unlock-dialog .login-dialog-prompt-entry StLabel.hint-text {
+  color: rgba(245, 245, 245, 0.45);
+}
+
+.unlock-dialog .login-dialog-button-box {
+  spacing: 12px;
+}
+
+.unlock-dialog .login-dialog-button.cancel-button,
+.unlock-dialog .login-dialog-button.switch-user-button {
+  background-color: rgba(25, 25, 25, 0.9);
+  border: 1px solid #383838;
+  border-radius: 999px;
+  color: #cccccc;
+}
+
+.unlock-dialog .login-dialog-button.cancel-button:hover,
+.unlock-dialog .login-dialog-button.switch-user-button:hover {
+  background-color: #242424;
+  color: #f5f5f5;
+}
+
+.unlock-dialog .login-dialog-button.cancel-button:focus,
+.unlock-dialog .login-dialog-button.switch-user-button:focus {
+  box-shadow: inset 0 0 0 2px rgba(238, 238, 238, 0.45) !important;
+  background-color: #242424;
+  color: #f5f5f5;
+}
+
+.unlock-dialog .login-dialog-message {
+  font-family: Inter, sans-serif;
+  font-size: 0.95em;
+  color: #cccccc;
+}
+
+.unlock-dialog .login-dialog-message-warning {
+  color: #c96a6a;
+}
+
+/* ---- lock-screen notifications ------------------------------------------- */
+.unlock-dialog .unlock-dialog-notifications-container .notification,
+.unlock-dialog .unlock-dialog-notifications-container .unlock-dialog-notification-source {
+  background-color: rgba(21, 21, 21, 0.9);
+  border: 1px solid #383838;
+  border-radius: 16px;
+  color: #f5f5f5;
+}
+
+.unlock-dialog .unlock-dialog-notification-icon {
+  icon-size: 28px;
+  color: #cccccc;
+}
+
+.unlock-dialog .unlock-dialog-notification-label {
+  font-family: Inter, sans-serif;
+  color: #f5f5f5;
+}
+
+.unlock-dialog .unlock-dialog-notification-count-text {
+  font-family: 'JetBrains Mono', monospace;
+  color: #a0a0a0;
+}
