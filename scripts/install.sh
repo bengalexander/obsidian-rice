@@ -7,15 +7,11 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HERE="${HOME:-/home/ben}"
 EXT_UUID="obsidian@local.whale"
 EXT_LOCK_UUID="obsidian-lock@local.whale"
-EXT_CAL_UUID="obsidian-clock-calendar@local.whale"
 EXT_SRC="$REPO/extensions/$EXT_UUID"
 EXT_LOCK_SRC="$REPO/extensions/$EXT_LOCK_UUID"
-EXT_CAL_SRC="$REPO/extensions/$EXT_CAL_UUID"
 EXT_DEST="$HERE/.local/share/gnome-shell/extensions/$EXT_UUID"
 EXT_LOCK_DEST="$HERE/.local/share/gnome-shell/extensions/$EXT_LOCK_UUID"
-EXT_CAL_DEST="$HERE/.local/share/gnome-shell/extensions/$EXT_CAL_UUID"
-DEPS=(git kitty cava playerctl fastfetch linuxlogo zsh starship fonts-jetbrains-mono fonts-inter sassc
-  gir1.2-edataserver-1.2 gir1.2-ecal-2.0 gir1.2-ical-3.0)
+DEPS=(git kitty cava playerctl fastfetch linuxlogo zsh starship fonts-jetbrains-mono fonts-inter sassc)
 
 echo "==> Obsidian install (repo: $REPO)"
 
@@ -60,12 +56,10 @@ bash "$REPO/gnome/copilot-key.sh"
 
 # --- 4. Shell extension ------------------------------------------------------
 mkdir -p "$(dirname "$EXT_DEST")"
-rm -rf "$EXT_DEST" "$EXT_LOCK_DEST" "$EXT_CAL_DEST"
+rm -rf "$EXT_DEST" "$EXT_LOCK_DEST"
 cp -a "$EXT_SRC" "$EXT_DEST"
 cp -a "$EXT_LOCK_SRC" "$EXT_LOCK_DEST"
-cp -a "$EXT_CAL_SRC" "$EXT_CAL_DEST"
 glib-compile-schemas "$EXT_DEST/schemas"
-glib-compile-schemas "$EXT_CAL_DEST/schemas"
 # Custom symbolic icon in the user's hicolor theme
 mkdir -p "$HERE/.local/share/icons/hicolor/symbolic/actions"
 cp -f "$EXT_SRC/icons/obsidian-caffeine-symbolic.svg" \
@@ -79,14 +73,14 @@ if python3 -c 'from gi.repository import Gio' >/dev/null 2>&1; then
 from gi.repository import Gio
 s = Gio.Settings(schema_id='org.gnome.shell')
 enabled = [e for e in s.get_strv('enabled-extensions') if not e.startswith('obsidian')]
-enabled.extend(['$EXT_UUID', '$EXT_LOCK_UUID', '$EXT_CAL_UUID'])
+enabled.extend(['$EXT_UUID', '$EXT_LOCK_UUID'])
 s.set_strv('enabled-extensions', enabled)
 disabled = [e for e in s.get_strv('disabled-extensions') if e != 'caffeine@patapon.info']
 disabled.append('caffeine@patapon.info')
 s.set_strv('disabled-extensions', disabled)
 PY
 else
-  gsettings set org.gnome.shell enabled-extensions "['$EXT_UUID', '$EXT_LOCK_UUID', '$EXT_CAL_UUID']"
+  gsettings set org.gnome.shell enabled-extensions "['$EXT_UUID']"
   gsettings set org.gnome.shell disabled-extensions "['caffeine@patapon.info']"
 fi
 
