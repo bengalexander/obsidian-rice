@@ -38,6 +38,9 @@ gsettings set org.gnome.desktop.interface clock-show-weekday false
 # Minimal window controls (no appmenu button in titlebars)
 gsettings set org.gnome.desktop.wm.preferences button-layout ':close'
 
+# Touchpad: bottom-right corner acts as right-click (Windows-style areas mode).
+gsettings set org.gnome.desktop.peripherals.touchpad click-method 'areas'
+
 echo "Wallpaper: $(gsettings get org.gnome.desktop.background picture-uri)"
 echo "Lock screen: $(gsettings get org.gnome.desktop.screensaver picture-uri 2>/dev/null || echo 'n/a')"
 echo "Fonts: $(gsettings get org.gnome.desktop.interface font-name) / $(gsettings get org.gnome.desktop.interface monospace-font-name)"
