@@ -287,8 +287,12 @@ export class SystemDashboard {
         this._btTile = this._buildTile('bluetooth-disabled-symbolic', 'Bluetooth',
             () => this._services.bluetooth.toggle(),
             () => this._onOpenSettings('bluetooth'));
+        this._airplaneTile = this._buildTile('airplane-mode-disabled-symbolic', 'Airplane',
+            () => this._services.airplane.toggle(),
+            () => this._onOpenSettings('wifi'));
         tiles.add_child(this._wifiTile.wrap);
         tiles.add_child(this._btTile.wrap);
+        tiles.add_child(this._airplaneTile.wrap);
         this.actor.add_child(tiles);
 
         // ---- Caffeine pill ---------------------------------------------
@@ -522,6 +526,7 @@ export class SystemDashboard {
         const s = this._services;
         this._track(s.network, s.network.connect('changed', () => this._syncNetwork()));
         this._track(s.bluetooth, s.bluetooth.connect('changed', () => this._syncBluetooth()));
+        this._track(s.airplane, s.airplane.connect('changed', () => this._syncAirplane()));
         this._track(s.battery, s.battery.connect('changed', () => this._syncBattery()));
         this._track(s.brightness, s.brightness.connect('changed', () => this._syncBrightness()));
         this._track(s.caffeine, s.caffeine.connect('changed', () => this._syncCaffeine()));
@@ -533,6 +538,7 @@ export class SystemDashboard {
 
         this._syncNetwork();
         this._syncBluetooth();
+        this._syncAirplane();
         this._syncBattery();
         this._syncBrightness();
         this._syncCaffeine();
@@ -661,6 +667,18 @@ export class SystemDashboard {
         this._setTileState(this._btTile, b.ready && b.powered);
     }
 
+    _syncAirplane() {
+        const a = this._services.airplane;
+        this._airplaneTile.icon.icon_name = a.iconName;
+        this._airplaneTile.statusLabel.text = a.statusText;
+        this._airplaneTile.button.accessible_name = `Airplane mode: ${a.statusText}`;
+        this._setTileState(this._airplaneTile, a.active);
+        const available = a.available;
+        this._airplaneTile.button.reactive = available;
+        this._airplaneTile.button.can_focus = available;
+        this._airplaneTile.wrap.opacity = available ? 255 : 110;
+    }
+
     _setTileState(tile, on) {
         for (const obj of [tile.wrap, tile.button]) {
             if (on)
@@ -763,6 +781,7 @@ export class SystemDashboard {
         this._cpu.sample();
         this._syncNetwork();
         this._syncBluetooth();
+        this._syncAirplane();
         this._syncBattery();
         this._syncBrightness();
         this._syncCaffeine();

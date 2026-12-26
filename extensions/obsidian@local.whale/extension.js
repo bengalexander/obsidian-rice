@@ -21,7 +21,7 @@ import {MediaOverlay} from './src/media.js';
 import {HelpOverlay} from './src/help.js';
 import {DynamicIsland} from './src/island.js';
 import {
-    NetworkService, BluetoothService, BatteryService,
+    NetworkService, BluetoothService, AirplaneService, BatteryService,
     BrightnessService, CaffeineService,
 } from './src/services.js';
 
@@ -40,6 +40,7 @@ export default class ObsidianExtension extends Extension {
         // ---- Native service adapters ------------------------------------
         this._network = new NetworkService();
         this._bluetooth = new BluetoothService();
+        this._airplane = new AirplaneService();
         this._battery = new BatteryService();
         this._brightness = new BrightnessService();
         this._caffeine = new CaffeineService();
@@ -48,6 +49,7 @@ export default class ObsidianExtension extends Extension {
         this._services = {
             network: this._network,
             bluetooth: this._bluetooth,
+            airplane: this._airplane,
             battery: this._battery,
             brightness: this._brightness,
             caffeine: this._caffeine,
@@ -950,6 +952,7 @@ export default class ObsidianExtension extends Extension {
         // Let D-Bus proxies be garbage-collected with the extension instance.
         this._network = null;
         this._bluetooth = null;
+        this._airplane = null;
         this._battery = null;
         this._brightness = null;
         this._caffeine = null;

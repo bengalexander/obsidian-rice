@@ -71,11 +71,22 @@ const Session_XML = `
   </interface>
 </node>`;
 
+const Rfkill_XML = `
+<node>
+  <interface name="org.gnome.SettingsDaemon.Rfkill">
+    <property name="AirplaneMode" type="b" access="readwrite"/>
+    <property name="HardwareAirplaneMode" type="b" access="read"/>
+    <property name="HasAirplaneMode" type="b" access="read"/>
+    <property name="ShouldShowAirplaneMode" type="b" access="read"/>
+  </interface>
+</node>`;
+
 const NMProxy = Gio.DBusProxy.makeProxyWrapper(NM_XML);
 const BTProxy = Gio.DBusProxy.makeProxyWrapper(BT_XML);
 const UPowerProxy = Gio.DBusProxy.makeProxyWrapper(UPower_XML);
 const BrightnessProxy = Gio.DBusProxy.makeProxyWrapper(Brightness_XML);
 const SessionProxy = Gio.DBusProxy.makeProxyWrapper(Session_XML);
+const RfkillProxy = Gio.DBusProxy.makeProxyWrapper(Rfkill_XML);
 
 /** Async Properties.Get → Promise<unpacked value>. Resolves null on error. */
 export function dbusGet(bus, name, path, iface, prop) {
@@ -338,6 +349,66 @@ export const BluetoothService = GObject.registerClass({
             this._proxy.Powered = !this._proxy.Powered;
         } catch (e) {
             console.warn(`Obsidian: toggling Bluetooth failed: ${e.message}`);
+        }
+    }
+});
+
+export const AirplaneService = GObject.registerClass({
+    Signals: {'changed': {}},
+}, class AirplaneService extends GObject.Object {
+    _init() {
+        super._init();
+        this._proxy = null;
+        this._ready = false;
+
+        new RfkillProxy(Gio.DBus.session, 'org.gnome.SettingsDaemon.Rfkill',
+            '/org/gnome/SettingsDaemon/Rfkill', (proxy, error) => {
+                if (error) {
+                    console.warn(`Obsidian: Rfkill service unavailable: ${error.message}`);
+                    this._ready = false;
+                    this.emit('changed');
+                    return;
+                }
+                this._proxy = proxy;
+                this._ready = true;
+                proxy.connect('g-properties-changed', () => this.emit('changed'));
+                this.emit('changed');
+            });
+    }
+
+    get ready() { return this._ready; }
+    get available() {
+        return this._ready && this._proxy && !!this._proxy.HasAirplaneMode;
+    }
+    get active() {
+        return this._proxy ? !!this._proxy.AirplaneMode : false;
+    }
+    get hardwareBlocked() {
+        return this._proxy ? !!this._proxy.HardwareAirplaneMode : false;
+    }
+    get iconName() {
+        return this.active ? 'airplane-mode-symbolic' : 'airplane-mode-disabled-symbolic';
+    }
+    get statusText() {
+        if (!this.available)
+            return 'Unavailable';
+        return this.active ? 'On' : 'Off';
+    }
+    get tooltip() {
+        if (!this.available)
+            return 'Airplane mode: unavailable';
+        if (this.hardwareBlocked)
+            return 'Airplane mode: hardware switch on';
+        return `Airplane mode: ${this.active ? 'on' : 'off'}`;
+    }
+
+    toggle() {
+        if (!this.available)
+            return;
+        try {
+            this._proxy.AirplaneMode = !this._proxy.AirplaneMode;
+        } catch (e) {
+            console.warn(`Obsidian: toggling airplane mode failed: ${e.message}`);
         }
     }
 });
