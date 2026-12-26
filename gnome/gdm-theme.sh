@@ -19,7 +19,7 @@ cp -a /etc/gdm3/greeter.dconf-defaults "$BACKUP/greeter.dconf-defaults.bak"
 echo "==> GDM config backup: $BACKUP"
 
 install -d -m 755 /usr/share/backgrounds/obsidian /usr/share/images/obsidian
-install -m 644 "$REPO/assets/boot/obsidian/background.png" /usr/share/backgrounds/obsidian/obsidian-topo.png
+install -m 644 "$REPO/assets/wallpapers/obsidian-topo-sparse.png" /usr/share/backgrounds/obsidian/obsidian-topo-sparse.png
 install -m 644 "$REPO/assets/boot/obsidian/logo.png" /usr/share/images/obsidian/obsidian-logo.png
 
 cat > /etc/gdm3/greeter.dconf-defaults <<'EOF'
@@ -41,8 +41,8 @@ monospace-font-name='JetBrains Mono 11'
 clock-format='12h'
 
 [org/gnome/desktop/background]
-picture-uri='file:///usr/share/backgrounds/obsidian/obsidian-topo.png'
-picture-uri-dark='file:///usr/share/backgrounds/obsidian/obsidian-topo.png'
+picture-uri='file:///usr/share/backgrounds/obsidian/obsidian-topo-sparse.png'
+picture-uri-dark='file:///usr/share/backgrounds/obsidian/obsidian-topo-sparse.png'
 picture-options='zoom'
 primary-color='#080808'
 secondary-color='#080808'

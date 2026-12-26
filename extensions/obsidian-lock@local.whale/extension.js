@@ -2,8 +2,8 @@
 //
 // The extension stays enabled in the normal user session (so GNOME keeps it
 // in enabled-extensions), does nothing while unlocked, and on lock replaces
-// GNOME's heavily blurred desktop wallpaper with the Obsidian topographic
-// background used by the boot splash. Everything is restored on unlock.
+// GNOME's heavily blurred desktop wallpaper with the same Obsidian
+// topographic wallpaper used on the desktop. Everything is restored on unlock.
 
 import GLib from 'gi://GLib';
 import St from 'gi://St';
