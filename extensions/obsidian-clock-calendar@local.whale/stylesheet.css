@@ -1,0 +1,1051 @@
+/* Popup container */
+.litsycal-popup-item {
+    padding: 0;
+}
+
+/* Calendar wrapper */
+.litsycal-calendar {
+    padding: 10px 8px 4px 8px;
+    min-width: 255px;
+    max-width: 255px;
+    spacing: 2px;
+}
+
+/* Header */
+.litsycal-header {
+    spacing: 2px;
+    padding-bottom: 6px;
+}
+
+.litsycal-month-lbl {
+    font-weight: bold;
+    font-size: 1.08em;
+}
+
+.litsycal-nav-btn {
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: none;
+    background: none;
+}
+
+.litsycal-nav-btn:hover,
+.litsycal-nav-btn:focus {
+    background-color: rgba(128, 128, 128, 0.15);
+}
+
+/* Dot button: navigates to today, accent-coloured via inline style */
+.litsycal-dot-btn {
+    padding: 4px 6px;
+}
+
+/* Day-name row */
+.litsycal-day-names {
+    spacing: 0;
+    padding-bottom: 0px;
+}
+
+/* Each day-name cell - zero spacing so highlight columns touch each other */
+.litsycal-day-name-cell {
+    padding: 2px 0 3px 0;
+}
+
+.litsycal-day-name {
+    font-size: 0.78em;
+    font-weight: bold;
+    opacity: 0.55;
+    min-width: 32px;
+    text-align: center;
+}
+
+/* Grid */
+/* No spacing: the gap between rows comes from the day buttons' margin, so
+   each row's allocation is exactly its slot (see _slotBoundaries()). The
+   1px padding gives the outer slot edges room for the 2px outline, so it
+   clears the edge cells by 1px like it clears inner ones. */
+.litsycal-grid {
+    spacing: 0;
+    padding: 1px;
+}
+
+.litsycal-grid-row {
+    spacing: 0;
+}
+
+/* Day buttons */
+/* Dark theme: white numbers. Light theme: near-black (see @media below).
+   The 2px margin leaves a 4px gutter between cells for the month outline
+   (outlinePainter.js); min-width is the day-name cell's width minus the
+   margin, so the columns still line up with the day names. */
+.litsycal-day-btn {
+    margin: 2px;
+    min-width: 28px;
+    min-height: 26px;
+    text-align: center;
+    font-size: 0.95em;
+    color: white;
+    border: none;
+    background: none;
+    padding: 1px;
+}
+
+.litsycal-day-btn:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+/* Today and selected: background-color + color set via JS inline style */
+.litsycal-today   { font-weight: bold; }
+.litsycal-weekend  { color: #e06060; }
+
+/* Column highlight */
+/* Applied to day-name cells; the grid stripe is drawn by the DrawingArea. */
+.litsycal-col-hl {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+/* Overflow days (prev / next month) */
+/* Overflow cells reuse .litsycal-day-btn itself (see _makeOverflow) so their
+   box model - size, padding, layout tree - is identical to a real day cell.
+   This class only ever needs to override text color (see theme rules below);
+   sizing/font-size already come from .litsycal-day-btn's own rules. */
+
+/* Separator */
+.litsycal-sep {
+    background-color: rgba(255, 255, 255, 0.12);
+    height: 1px;
+    margin: 6px 0;
+}
+
+/* Resize handle */
+/* Drag to reveal/hide extra overflow weeks below the current month - see
+   LitsycalCalendar._buildResizeHandle(). The track spans the full width; the
+   grip is the short bar centered on it that signals the drag affordance. */
+.litsycal-resize-handle {
+    height: 14px;
+    margin: 2px 0 0 0;
+}
+
+.litsycal-resize-track {
+    height: 1px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.litsycal-resize-grip {
+    width: 28px;
+    height: 3px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.35);
+}
+
+.litsycal-resize-handle:hover .litsycal-resize-grip {
+    background-color: rgba(255, 255, 255, 0.55);
+}
+
+.litsycal-theme-light .litsycal-resize-track {
+    background-color: rgba(0, 0, 0, 0.10);
+}
+
+.litsycal-theme-light .litsycal-resize-grip {
+    background-color: rgba(0, 0, 0, 0.30);
+}
+
+.litsycal-theme-light .litsycal-resize-handle:hover .litsycal-resize-grip {
+    background-color: rgba(0, 0, 0, 0.50);
+}
+
+/* Agenda */
+.litsycal-agenda-scroll {
+    padding: 0;
+}
+
+.litsycal-agenda {
+    padding-top: 4px;
+    padding-bottom: 6px;
+    spacing: 0;
+}
+
+/* Separator between day groups */
+.litsycal-agenda-sep {
+    height: 1px;
+    margin: 5px 0;
+    background-color: rgba(128, 128, 128, 0.25);
+}
+
+/* Day header row */
+.litsycal-agenda-header {
+    padding: 2px 0 3px 0;
+    spacing: 6px;
+}
+
+.litsycal-agenda-day-name {
+    font-weight: bold;
+    font-size: 0.95em;
+}
+
+.litsycal-agenda-day-date {
+    font-size: 0.86em;
+    opacity: 0.50;
+}
+
+/* No events text */
+.litsycal-agenda-empty {
+    font-size: 0.84em;
+    opacity: 0.38;
+    font-style: italic;
+    padding-left: 14px;
+}
+
+/* Event row: pill + title */
+/* Clickable event row - opens the event info popover */
+.litsycal-agenda-event-btn {
+    border: none;
+    background: none;
+    padding: 1px 2px;
+    border-radius: 4px;
+}
+.litsycal-agenda-event-btn:hover {
+    background-color: rgba(128, 128, 128, 0.12);
+}
+
+.litsycal-agenda-row {
+    spacing: 8px;
+    padding: 2px 0 0 0;
+}
+
+/* Coloured pill indicator */
+.litsycal-agenda-pill {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    margin-top: 3px;
+}
+
+.litsycal-agenda-title { font-size: 0.92em; }
+
+/* Reminder rows: a checkbox in place of the pill, and a done style */
+.litsycal-agenda-task-check {
+    border: none;
+    background: none;
+    padding: 0;
+    border-radius: 3px;
+}
+.litsycal-agenda-task-check:focus { background-color: rgba(128, 128, 128, 0.20); }
+.litsycal-agenda-task-check-icon { icon-size: 12px; }
+.litsycal-agenda-task-done { text-decoration: line-through; }
+.litsycal-agenda-task-time-row { padding-left: 20px; }
+
+/* Time row: indented below title */
+.litsycal-agenda-time-row {
+    padding-left: 16px;
+    padding-bottom: 1px;
+    spacing: 4px;
+}
+
+.litsycal-agenda-time {
+    font-size: 0.82em;
+    opacity: 0.55;
+}
+
+/* Location row: indented below time, same treatment */
+.litsycal-agenda-location-row {
+    padding-left: 16px;
+    padding-bottom: 1px;
+    spacing: 4px;
+}
+
+.litsycal-agenda-location-icon {
+    icon-size: 11px;
+    opacity: 0.55;
+}
+
+.litsycal-agenda-location {
+    font-size: 0.82em;
+    opacity: 0.55;
+}
+
+/* Theme overrides */
+.litsycal-theme-light .litsycal-agenda-day-name { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-agenda-day-date { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-agenda-title    { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-agenda-time     { color: rgba(0,0,0,0.50); }
+.litsycal-theme-light .litsycal-agenda-location { color: rgba(0,0,0,0.50); }
+.litsycal-theme-light .litsycal-agenda-empty    { color: #1a1a1a; }
+.litsycal-theme-dark  .litsycal-agenda-day-name { color: white; }
+.litsycal-theme-dark  .litsycal-agenda-day-date { color: white; }
+.litsycal-theme-dark  .litsycal-agenda-title    { color: white; }
+.litsycal-theme-dark  .litsycal-agenda-time     { color: rgba(255,255,255,0.50); }
+.litsycal-theme-dark  .litsycal-agenda-location { color: rgba(255,255,255,0.50); }
+.litsycal-theme-dark  .litsycal-agenda-empty    { color: white; }
+/* After the title colors above, which it overrides at equal specificity */
+.litsycal-theme-light .litsycal-agenda-task-done { color: rgba(0,0,0,0.45); }
+.litsycal-theme-dark  .litsycal-agenda-task-done { color: rgba(255,255,255,0.45); }
+
+/* Footer (gear button) */
+.litsycal-gear-icon {
+    icon-size: 16px;
+}
+
+.litsycal-footer {
+    padding: 2px 0 4px 0;
+    spacing: 2px;
+}
+
+.litsycal-footer-btn {
+    padding: 2px 4px;
+    border-radius: 6px;
+    border: none;
+    background: none;
+    opacity: 0.55;
+}
+
+.litsycal-footer-btn:hover {
+    opacity: 1.0;
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.litsycal-footer-btn:checked {
+    opacity: 1.0;
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.litsycal-theme-light .litsycal-footer-btn:hover    { background-color: rgba(0, 0, 0, 0.08); }
+.litsycal-theme-light .litsycal-footer-btn:checked  { background-color: rgba(0, 0, 0, 0.12); opacity: 1.0; }
+
+/* Time zone clocks (between the agenda and the footer) */
+.litsycal-tz-box {
+    padding-top: 4px;
+    padding-bottom: 6px;
+    spacing: 2px;
+}
+
+/* Sizing/color for title, city and time all come from the reused
+ * litsycal-agenda-day-name/litsycal-agenda-title classes (see
+ * calendarWidget.js) - these two only add structural spacing. */
+.litsycal-tz-title { padding-bottom: 2px; }
+
+/* Leader filling the gap between city and time, like a table of contents -
+ * a clipped run of dots (see calendarWidget.js), not a CSS border. */
+.litsycal-tz-leader {
+    margin: 0 4px;
+}
+
+.litsycal-tz-row {
+    spacing: 8px;
+    padding: 1px 0;
+}
+
+/* Time + its relative-offset annotation (e.g. "5:42 (-6h)") grouped so they
+ * sit tight together - litsycal-tz-row's own spacing (city/leader/time) is
+ * wider and shouldn't apply here too. */
+.litsycal-tz-time-box { spacing: 3px; }
+.litsycal-tz-offset   { font-size: 0.85em; }
+.litsycal-tz-off-hours-icon { margin-left: 4px; }
+
+/* Panel badge */
+.litsycal-badge {
+    font-weight: bold;
+    font-size: 1.02em;
+    min-width: 26px;
+    text-align: center;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+/* Meeting countdown pill (icon + "now"/"5m") - same base look as
+   .litsycal-badge above, since the badge-style modifier classes below
+   (litsycal-badge-dark/-calendar/-calendar-dark/-text) get layered onto
+   this too (see LitsycalIndicator._updateBadge) so the chosen icon style
+   applies to both. Declared here, before those modifiers, on purpose:
+   at equal CSS specificity the later rule in the file wins, so this base
+   MUST come before the modifiers or they'd never be able to override it. */
+.litsycal-countdown-box {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    spacing: 4px;
+}
+
+/* Badge style: dark background. The light border is what keeps it visible
+   on GNOME's default black top bar, where the dark fill alone disappears. */
+.litsycal-badge-dark {
+    background-color: rgba(0, 0, 0, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: white;
+}
+
+/* Badge style: calendar page look - light. The red top band, like the
+   header of a paper tear-off calendar, is what sets both calendar styles
+   apart from the plain light/dark ones. It is an inset shadow because St
+   paints a rounded border in one colour: a red border-top-color turned the
+   whole border red. The red here is only the fallback: the indicator sets
+   the band inline from the calendar-band-color-mode setting (see
+   _calendarBandColor() in indicator.js). */
+.litsycal-badge-calendar {
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    box-shadow: inset 0 2px 0 0 #e0443e;
+    border-radius: 4px;
+    padding: 4px 5px 1px 5px;
+}
+
+/* Badge style: calendar page look - dark */
+.litsycal-badge-calendar-dark {
+    background-color: rgba(0, 0, 0, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    box-shadow: inset 0 2px 0 0 #e0443e;
+    border-radius: 4px;
+    padding: 4px 5px 1px 5px;
+    color: white;
+}
+
+/* Badge style: plain text, no background - inherits the panel's own colour */
+.litsycal-badge-text {
+    background-color: transparent;
+    border: none;
+    padding: 1px 3px;
+}
+
+/* Shown instead of the badge when the icon is hidden but a meeting is
+   starting soon or in progress - see LitsycalIndicator._hasUpcomingMeeting */
+.litsycal-meeting-glyph {
+    color: #e06060;
+    padding: 0 4px;
+}
+
+/* Added only when it sits next to the still-visible date badge
+   (countdown-badge-mode: append) - see LitsycalIndicator._updateBadge. */
+.litsycal-countdown-box-spaced {
+    margin-left: 4px;
+}
+.litsycal-countdown-label {
+    font-weight: bold;
+    font-size: 1.02em;
+}
+
+/* Calendar size variants */
+/* Small */
+.litsycal-size-sm                { min-width: 220px; max-width: 220px; }
+.litsycal-size-sm .litsycal-day-btn  { min-width: 22px; min-height: 21px; font-size: 0.84em; }
+.litsycal-size-sm .litsycal-day-name { min-width: 28px; font-size: 0.70em; }
+.litsycal-size-sm .litsycal-day-name-cell { min-width: 26px; }
+
+/* Small-plus (between Small and Medium) */
+.litsycal-size-sm-plus                { min-width: 238px; max-width: 238px; }
+.litsycal-size-sm-plus .litsycal-day-btn  { min-width: 25px; min-height: 24px; font-size: 0.89em; }
+.litsycal-size-sm-plus .litsycal-day-name { min-width: 30px; font-size: 0.74em; }
+.litsycal-size-sm-plus .litsycal-day-name-cell { min-width: 29px; }
+
+/* Medium-plus (between Medium and Large) */
+.litsycal-size-md-plus                { min-width: 285px; max-width: 285px; }
+.litsycal-size-md-plus .litsycal-day-btn  { min-width: 32px; min-height: 30px; font-size: 1.01em; }
+.litsycal-size-md-plus .litsycal-day-name { min-width: 37px; font-size: 0.82em; }
+.litsycal-size-md-plus .litsycal-day-name-cell { min-width: 36px; }
+
+/* Large */
+.litsycal-size-lg                { min-width: 315px; max-width: 315px; }
+.litsycal-size-lg .litsycal-day-btn  { min-width: 36px; min-height: 34px; font-size: 1.08em; }
+.litsycal-size-lg .litsycal-day-name { min-width: 42px; font-size: 0.86em; }
+.litsycal-size-lg .litsycal-day-name-cell { min-width: 40px; }
+
+/* Agenda text/markers scale with the same size preference (Small) */
+.litsycal-size-sm .litsycal-agenda-day-name { font-size: 0.84em; }
+.litsycal-size-sm .litsycal-agenda-day-date { font-size: 0.75em; }
+.litsycal-size-sm .litsycal-agenda-empty    { font-size: 0.73em; }
+.litsycal-size-sm .litsycal-agenda-title    { font-size: 0.81em; }
+.litsycal-size-sm .litsycal-agenda-time     { font-size: 0.71em; }
+.litsycal-size-sm .litsycal-agenda-pill     { width: 7px; height: 7px; border-radius: 3.5px; }
+.litsycal-size-sm .litsycal-agenda-time-row { padding-left: 14px; }
+
+/* Agenda text/markers scale with the same size preference (Small-plus) */
+.litsycal-size-sm-plus .litsycal-agenda-day-name { font-size: 0.89em; }
+.litsycal-size-sm-plus .litsycal-agenda-day-date { font-size: 0.81em; }
+.litsycal-size-sm-plus .litsycal-agenda-empty    { font-size: 0.79em; }
+.litsycal-size-sm-plus .litsycal-agenda-title    { font-size: 0.86em; }
+.litsycal-size-sm-plus .litsycal-agenda-time     { font-size: 0.76em; }
+.litsycal-size-sm-plus .litsycal-agenda-pill     { width: 7px; height: 7px; border-radius: 3.75px; }
+.litsycal-size-sm-plus .litsycal-agenda-time-row { padding-left: 15px; }
+
+/* Agenda text/markers scale with the same size preference (Medium-plus) */
+.litsycal-size-md-plus .litsycal-agenda-day-name { font-size: 1.01em; }
+.litsycal-size-md-plus .litsycal-agenda-day-date { font-size: 0.93em; }
+.litsycal-size-md-plus .litsycal-agenda-empty    { font-size: 0.90em; }
+.litsycal-size-md-plus .litsycal-agenda-title    { font-size: 0.98em; }
+.litsycal-size-md-plus .litsycal-agenda-time     { font-size: 0.88em; }
+.litsycal-size-md-plus .litsycal-agenda-pill     { width: 8px; height: 8px; border-radius: 4.25px; }
+.litsycal-size-md-plus .litsycal-agenda-time-row { padding-left: 17px; }
+
+/* Agenda text/markers scale with the same size preference (Large) */
+.litsycal-size-lg .litsycal-agenda-day-name { font-size: 1.08em; }
+.litsycal-size-lg .litsycal-agenda-day-date { font-size: 0.99em; }
+.litsycal-size-lg .litsycal-agenda-empty    { font-size: 0.97em; }
+.litsycal-size-lg .litsycal-agenda-title    { font-size: 1.04em; }
+.litsycal-size-lg .litsycal-agenda-time     { font-size: 0.95em; }
+.litsycal-size-lg .litsycal-agenda-pill     { width: 9px; height: 9px; border-radius: 4.5px; }
+.litsycal-size-lg .litsycal-agenda-time-row { padding-left: 18px; }
+
+/* Font size variants */
+/* Independent of calendar-size: scales every inherited em-based font-size in
+   the popup by a fixed ratio, without touching any width/height/padding, so
+   the calendar's footprint never changes - only the text. Applied to the
+   same element as the calendar-size class (see LitsycalCalendar._init), so
+   the two multiply together through normal em inheritance. Medium (index 1)
+   is the base CSS above - no class needed. */
+.litsycal-font-sm { font-size: 0.90em; }
+.litsycal-font-lg { font-size: 1.12em; }
+
+/* Calendar widget background */
+.litsycal-theme-dark  { background-color: #1e1e1e; border-radius: 8px; }
+.litsycal-theme-light { background-color: #f2f0ed; border-radius: 8px; }
+
+/* Light theme (JS adds .litsycal-theme-light to the calendar widget) */
+.litsycal-theme-light .litsycal-overflow { color: rgba(0,0,0,0.45); }
+.litsycal-theme-light .litsycal-selected { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-day-btn          { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-col-hl           { background-color: rgba(0, 0, 0, 0.06); }
+.litsycal-theme-light .litsycal-day-btn:hover    { background-color: rgba(0, 0, 0, 0.08); }
+.litsycal-theme-light .litsycal-day-btn-range-highlight { background-color: rgba(0, 0, 0, 0.08); }
+.litsycal-theme-light .litsycal-sep              { background-color: rgba(0, 0, 0, 0.12); }
+.litsycal-theme-light .litsycal-tz-leader        { color: rgba(0, 0, 0, 0.55); }
+.litsycal-theme-light .litsycal-tz-offset        { color: rgba(0, 0, 0, 0.55); }
+.litsycal-theme-light .litsycal-footer-btn:hover { background-color: rgba(0, 0, 0, 0.08); }
+.litsycal-theme-light .litsycal-weekend          { color: #cc2222; }
+.litsycal-theme-light .litsycal-month-lbl        { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-nav-btn          { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-gear-icon        { color: rgba(0, 0, 0, 0.55); }
+.litsycal-theme-light .litsycal-add-btn          { color: rgba(0, 0, 0, 0.55); }
+.litsycal-theme-light .litsycal-agenda-location-icon { color: rgba(0, 0, 0, 0.55); }
+.litsycal-theme-light .litsycal-day-name         { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-agenda-empty     { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-agenda-title     { color: #1a1a1a; }
+.litsycal-theme-light .litsycal-agenda-time      { color: rgba(0,0,0,0.50); }
+
+/* Dark theme (JS adds .litsycal-theme-dark - mirrors base defaults) */
+.litsycal-theme-dark  .litsycal-overflow { color: rgba(255,255,255,0.45); }
+.litsycal-theme-dark  .litsycal-selected { color: white; }
+.litsycal-theme-dark .litsycal-day-btn           { color: white; }
+.litsycal-theme-dark .litsycal-col-hl            { background-color: rgba(255, 255, 255, 0.07); }
+.litsycal-theme-dark .litsycal-day-btn:hover     { background-color: rgba(255, 255, 255, 0.10); }
+.litsycal-theme-dark .litsycal-day-btn-range-highlight   { background-color: rgba(255, 255, 255, 0.10); }
+.litsycal-theme-dark .litsycal-sep               { background-color: rgba(255, 255, 255, 0.12); }
+.litsycal-theme-dark .litsycal-tz-leader         { color: rgba(255, 255, 255, 0.55); }
+.litsycal-theme-dark .litsycal-tz-offset         { color: rgba(255, 255, 255, 0.55); }
+.litsycal-theme-dark .litsycal-footer-btn:hover  { background-color: rgba(255, 255, 255, 0.10); }
+.litsycal-theme-dark .litsycal-weekend           { color: #e06060; }
+.litsycal-theme-dark .litsycal-month-lbl         { color: white; }
+.litsycal-theme-dark .litsycal-nav-btn           { color: white; }
+.litsycal-theme-dark .litsycal-gear-icon         { color: rgba(255, 255, 255, 0.55); }
+.litsycal-theme-dark .litsycal-add-btn           { color: rgba(255, 255, 255, 0.55); }
+.litsycal-theme-dark .litsycal-agenda-location-icon { color: rgba(255, 255, 255, 0.55); }
+.litsycal-theme-dark .litsycal-day-name          { color: white; }
+.litsycal-theme-dark .litsycal-agenda-empty      { color: white; }
+.litsycal-theme-dark .litsycal-agenda-title      { color: white; }
+.litsycal-theme-dark .litsycal-agenda-time       { color: rgba(255,255,255,0.50); }
+
+/* Cell box (number + dot row inside each day button) */
+.litsycal-cell-box  { spacing: 1px; }
+.litsycal-cell-num  { text-align: center; font-size: 0.95em; }
+
+/* Week-number gutter */
+/* min-width/font-size scale in step with .litsycal-day-name-cell / .litsycal-day-name
+   for each size class, so the gutter column stays proportional to the grid at every size. */
+.litsycal-week-gutter { min-width: 22px; }
+/* Wraps just the row cells (not the top spacer) - spacing must match .litsycal-grid's,
+   or misalignment accumulates by one row's worth of drift for every row down the column. */
+.litsycal-week-rows { spacing: 0; padding: 1px 0; } /* padding as .litsycal-grid's, so rows line up */
+.litsycal-week-num    { text-align: center; font-size: 0.78em; font-weight: bold; opacity: 0.45; }
+.litsycal-size-sm .litsycal-week-gutter { min-width: 18px; }
+.litsycal-size-sm .litsycal-week-num    { font-size: 0.67em; }
+.litsycal-size-sm-plus .litsycal-week-gutter { min-width: 20px; }
+.litsycal-size-sm-plus .litsycal-week-num    { font-size: 0.72em; }
+.litsycal-size-md-plus .litsycal-week-gutter { min-width: 25px; }
+.litsycal-size-md-plus .litsycal-week-num    { font-size: 0.83em; }
+.litsycal-size-lg .litsycal-week-gutter { min-width: 28px; }
+.litsycal-size-lg .litsycal-week-num    { font-size: 0.88em; }
+.litsycal-theme-light .litsycal-week-num { color: rgba(0,0,0,0.45); }
+.litsycal-theme-dark  .litsycal-week-num { color: rgba(255,255,255,0.45); }
+
+/* Event dots */
+.litsycal-dot-row {
+    spacing: 2px;
+    min-height: 6px;
+    padding-bottom: 1px;
+}
+
+.litsycal-event-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 3px;
+}
+
+.litsycal-theme-light .litsycal-event-dot-mono { background-color: rgba(0,0,0,0.45); }
+.litsycal-theme-dark  .litsycal-event-dot-mono { background-color: rgba(255,255,255,0.45); }
+
+/* Overflow (adjacent-month) day dots: same 0.45 fade as .litsycal-overflow's
+   day number, so an event's own colour still shows through but reads as
+   "not the active month" rather than a full-strength dot. */
+.litsycal-event-dot-overflow { opacity: 0.45; }
+
+/* Add (+) button */
+.litsycal-add-btn {
+    font-size: 1.29em;
+    font-weight: bold;
+    padding: 0 6px;
+    opacity: 0.7;
+}
+.litsycal-add-btn:hover { opacity: 1.0; }
+
+/* Event panel (floating, non-modal) */
+/* Background/text come from popup-menu-content (shell theme). */
+.litsycal-event-panel {
+    padding: 16px;
+    spacing: 10px;
+    /* Fixed, not min/max - the dialog must never change width, only grow
+       downward (e.g. for a long wrapped Notes value). */
+    width: 460px;
+    border-radius: 12px;
+}
+
+.litsycal-goto-panel {
+    padding: 12px;
+    spacing: 6px;
+    min-width: 220px;
+    border-radius: 10px;
+}
+
+/* Fixed, not min/max, same reasoning as litsycal-event-panel above - a
+   free-text one-liner has no natural length limit the way GoToDatePanel's
+   yyyy-mm-dd entry does, so without a fixed width here the panel would grow
+   to fit however much the entry text needs instead of scrolling within
+   itself. */
+.litsycal-quickadd-panel {
+    padding: 12px;
+    spacing: 6px;
+    width: 340px;
+    border-radius: 10px;
+}
+
+/* Fixed width, same reasoning as litsycal-quickadd-panel above. The results
+   scroll view separately caps its own height (max-height, not min/max on
+   the panel) so a large result set scrolls within the panel instead of
+   growing it downward off-screen. */
+.litsycal-search-panel {
+    padding: 12px;
+    spacing: 6px;
+    width: 340px;
+    border-radius: 10px;
+}
+.litsycal-search-results-scroll {
+    max-height: 280px;
+}
+.litsycal-search-results {
+    spacing: 2px;
+}
+.litsycal-search-result {
+    border: none;
+    background: none;
+    padding: 5px 8px;
+    border-radius: 6px;
+    text-align: left;
+}
+.litsycal-search-result:hover,
+.litsycal-search-result:focus { background-color: rgba(128,128,128,0.18); }
+.litsycal-search-result-title { font-weight: bold; }
+.litsycal-search-result-date  { font-size: 0.85em; opacity: 0.7; }
+.litsycal-search-empty {
+    font-size: 0.9em;
+    opacity: 0.6;
+    padding: 6px 2px;
+}
+
+/* Countdown timer panel (menuTimer.js TimerPanel). Fixed width so the
+   minutes label changing from "9 min" to "10 min" doesn't resize it. */
+.litsycal-timer-panel {
+    padding: 12px;
+    spacing: 8px;
+    width: 260px;
+    border-radius: 10px;
+}
+.litsycal-timer-minutes {
+    min-width: 52px;
+    text-align: right;
+    font-feature-settings: "tnum";
+}
+
+.litsycal-goto-title {
+    font-size: 0.95em;
+    font-weight: bold;
+    padding-bottom: 2px;
+}
+
+.litsycal-cell-tooltip {
+    padding: 10px;
+    spacing: 6px;
+    min-width: 170px;
+    max-width: 220px;
+    border-radius: 10px;
+}
+
+/* Footer icon-button tooltip - same popup-menu-content chrome as the day-cell
+   tooltip above, but sized to one short line of text rather than a day
+   preview, so it has no min-width of its own. */
+.litsycal-btn-tooltip {
+    padding: 6px 10px;
+    max-width: 240px;
+    border-radius: 8px;
+}
+
+.litsycal-btn-tooltip-label {
+    font-size: 0.9em;
+}
+
+/* Event info popover - a read-only sibling of litsycal-event-panel above
+   (same popup-menu-content background/text), itsycal's AgendaPopoverVC. */
+.litsycal-info-popover {
+    padding: 14px 16px;
+    spacing: 8px;
+    width: 320px;
+    max-height: 480px;
+    border-radius: 12px;
+}
+
+/* Sized/rotated in JS (EventInfoPopover) into a diamond straddling the
+   popover's edge; its background-color is set in JS too, read from the
+   popover box's own resolved theme so it matches exactly in any shell theme. */
+.litsycal-info-popover-arrow {
+    width: 14px;
+    height: 14px;
+}
+
+.litsycal-info-popover-title {
+    font-size: 1.05em;
+    font-weight: bold;
+}
+
+.litsycal-info-popover-delete-btn {
+    border: none;
+    background: none;
+    padding: 2px 4px;
+    border-radius: 4px;
+    opacity: 0.55;
+}
+.litsycal-info-popover-delete-btn:hover,
+.litsycal-info-popover-delete-btn:focus { opacity: 1.0; background-color: rgba(230,45,66,0.18); }
+
+.litsycal-info-popover-icon { opacity: 0.65; }
+.litsycal-info-popover-text { opacity: 0.85; }
+
+.litsycal-attendee-icon-spacer { width: 14px; }
+
+.litsycal-attendee-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    margin-top: 4px;
+}
+.litsycal-attendee-dot-accepted     { background-color: #26a269; }
+.litsycal-attendee-dot-declined     { background-color: #e01b24; }
+.litsycal-attendee-dot-tentative    { background-color: #e5a50a; }
+.litsycal-attendee-dot-needs-action { background-color: rgba(128,128,128,0.5); }
+
+.litsycal-info-popover-link-btn {
+    border: none;
+    background: none;
+    padding: 2px 4px;
+    border-radius: 4px;
+}
+.litsycal-info-popover-link-btn:hover,
+.litsycal-info-popover-link-btn:focus { background-color: rgba(128,128,128,0.12); }
+
+.litsycal-panel-title-entry {
+    font-size: 1.13em;
+    font-weight: bold;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+
+.litsycal-panel-icon-row  { spacing: 8px; }
+
+.litsycal-panel-cal-btn {
+    border-radius: 6px;
+    padding: 5px 10px;
+    border: none;
+    background-color: rgba(128,128,128,0.12);
+    text-align: left;
+}
+.litsycal-panel-cal-btn:hover,
+.litsycal-panel-cal-btn:focus { background-color: rgba(128,128,128,0.22); }
+
+.litsycal-panel-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    margin-top: 1px;
+}
+
+.litsycal-panel-cal-name  { font-size: 0.97em; }
+.litsycal-panel-cal-arrow { opacity: 0.55; }
+
+.litsycal-panel-cal-dropdown {
+    spacing: 1px;
+    padding: 4px;
+    margin-top: 2px;
+    border-radius: 8px;
+}
+
+.litsycal-panel-cal-option {
+    padding: 5px 10px;
+    border: none;
+    background: none;
+    text-align: left;
+    font-size: 0.95em;
+    border-radius: 4px;
+}
+.litsycal-panel-cal-option:hover,
+.litsycal-panel-cal-option:focus { background-color: rgba(128,128,128,0.18); }
+.litsycal-panel-cal-option:insensitive { opacity: 0.4; }
+
+.litsycal-settings-menu {
+    padding: 6px;
+    spacing: 1px;
+    min-width: 190px;
+    border-radius: 10px;
+}
+
+.litsycal-settings-menu-row  { spacing: 8px; }
+.litsycal-settings-menu-icon { opacity: 0.75; }
+
+.litsycal-panel-sep {
+    height: 1px;
+    background-color: rgba(128,128,128,0.20);
+    margin: 2px 0;
+}
+
+.litsycal-panel-row { spacing: 10px; padding: 1px 0; }
+
+.litsycal-panel-lbl {
+    font-size: 0.95em;
+    opacity: 0.65;
+    min-width: 54px;
+}
+
+.litsycal-panel-date-btn {
+    border-radius: 6px;
+    padding: 3px 8px;
+    border: none;
+    background-color: rgba(128,128,128,0.12);
+    font-size: 0.95em;
+    text-align: left;
+}
+.litsycal-panel-date-btn:hover,
+.litsycal-panel-date-btn:focus { background-color: rgba(128,128,128,0.22); }
+
+.litsycal-panel-time-entry {
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 0.95em;
+    width: 64px;
+}
+
+.litsycal-panel-date-dropdown {
+    spacing: 2px;
+    padding: 6px;
+    margin-top: 2px;
+    border-radius: 8px;
+}
+
+.litsycal-panel-date-header { spacing: 4px; padding-bottom: 4px; }
+.litsycal-panel-date-month-lbl { font-size: 0.95em; font-weight: bold; text-align: center; }
+
+.litsycal-panel-date-dow-row { spacing: 2px; padding-bottom: 2px; }
+.litsycal-panel-date-dow {
+    font-size: 0.78em;
+    opacity: 0.55;
+    text-align: center;
+}
+
+.litsycal-panel-date-row { spacing: 2px; }
+.litsycal-panel-date-day {
+    border: none;
+    background: none;
+    border-radius: 4px;
+    padding: 4px 0;
+    min-width: 24px;
+    font-size: 0.88em;
+    text-align: center;
+}
+.litsycal-panel-date-day:hover,
+.litsycal-panel-date-day:focus        { background-color: rgba(128,128,128,0.18); }
+.litsycal-panel-date-day-selected     { background-color: rgba(53,132,228,0.35); }
+.litsycal-panel-date-day-today        { font-weight: bold; }
+
+.litsycal-panel-time-scroll { max-height: 200px; margin-top: 2px; }
+.litsycal-panel-time-dropdown { spacing: 1px; padding: 4px; border-radius: 8px; }
+.litsycal-panel-time-option {
+    padding: 5px 10px;
+    border: none;
+    background: none;
+    text-align: center;
+    font-size: 0.95em;
+    border-radius: 4px;
+}
+.litsycal-panel-time-option:hover,
+.litsycal-panel-time-option:focus     { background-color: rgba(128,128,128,0.18); }
+.litsycal-panel-time-option-selected  { background-color: rgba(53,132,228,0.35); }
+
+.litsycal-panel-text-entry {
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 0.95em;
+}
+
+.litsycal-panel-notes-scroll {
+    min-height: 52px;
+    max-height: 120px;
+}
+
+.litsycal-panel-notes-entry {
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 0.95em;
+}
+
+.litsycal-panel-open-btn {
+    border-radius: 6px;
+    padding: 3px 8px;
+    border: none;
+    background-color: rgba(128,128,128,0.12);
+}
+.litsycal-panel-open-btn:hover,
+.litsycal-panel-open-btn:focus { background-color: rgba(128,128,128,0.22); }
+
+.litsycal-panel-toggle {
+    border-radius: 6px;
+    padding: 2px 12px;
+    font-size: 0.88em;
+    border: none;
+}
+.litsycal-panel-toggle-on  { background-color: rgba(128,128,128,0.28); }
+.litsycal-panel-toggle-off { background-color: rgba(128,128,128,0.10); }
+.litsycal-panel-toggle-on:focus,
+.litsycal-panel-toggle-off:focus { background-color: rgba(53,132,228,0.45); }
+
+.litsycal-panel-error { font-size: 0.86em; color: #e62d42; }
+
+.litsycal-panel-btn-row { spacing: 6px; padding-top: 4px; }
+
+.litsycal-panel-cancel-btn {
+    border-radius: 6px;
+    padding: 5px 14px;
+    border: none;
+    background-color: rgba(128,128,128,0.15);
+    font-size: 0.95em;
+}
+.litsycal-panel-cancel-btn:hover,
+.litsycal-panel-cancel-btn:focus { background-color: rgba(128,128,128,0.25); }
+
+.litsycal-panel-save-btn {
+    border-radius: 6px;
+    padding: 5px 14px;
+    border: none;
+    background-color: #3584e4;
+    color: white;
+    font-size: 0.95em;
+    font-weight: bold;
+}
+.litsycal-panel-save-btn:hover,
+.litsycal-panel-save-btn:focus { background-color: #2870c2; }
+.litsycal-panel-save-btn-disabled,
+.litsycal-panel-save-btn-disabled:hover { background-color: rgba(53,132,228,0.35); }
+
+.litsycal-panel-dropdown-btn {
+    border-radius: 6px;
+    padding: 3px 8px;
+    border: none;
+    background-color: rgba(128,128,128,0.12);
+    font-size: 0.95em;
+    text-align: left;
+}
+.litsycal-panel-dropdown-btn:hover,
+.litsycal-panel-dropdown-btn:focus { background-color: rgba(128,128,128,0.22); }
+
+.litsycal-panel-dropdown-list {
+    spacing: 1px;
+    padding: 4px;
+    margin-top: 2px;
+    border-radius: 8px;
+}
+.litsycal-panel-dropdown-option {
+    padding: 5px 10px;
+    border: none;
+    background: none;
+    text-align: left;
+    font-size: 0.95em;
+    border-radius: 4px;
+}
+.litsycal-panel-dropdown-option:hover,
+.litsycal-panel-dropdown-option:focus          { background-color: rgba(128,128,128,0.18); }
+.litsycal-panel-dropdown-option-selected       { background-color: rgba(53,132,228,0.35); }
+
+.litsycal-panel-delete-btn {
+    border-radius: 6px;
+    padding: 5px 14px;
+    border: none;
+    background-color: rgba(230,45,66,0.15);
+    color: #e06070;
+    font-size: 0.95em;
+}
+.litsycal-panel-delete-btn:hover,
+.litsycal-panel-delete-btn:focus { background-color: rgba(230,45,66,0.28); }
+
+/* Delete confirmation overlay */
+.litsycal-confirm-panel {
+    padding: 16px;
+    spacing: 10px;
+    min-width: 260px;
+    border-radius: 12px;
+}
+.litsycal-confirm-title {
+    font-size: 1.02em;
+    font-weight: bold;
+    text-align: center;
+}
+.litsycal-confirm-btn {
+    border-radius: 6px;
+    padding: 6px 14px;
+    border: none;
+    background-color: rgba(128,128,128,0.15);
+    font-size: 0.95em;
+}
+.litsycal-confirm-btn:hover,
+.litsycal-confirm-btn:focus { background-color: rgba(128,128,128,0.25); }
+.litsycal-confirm-btn-danger {
+    background-color: rgba(230,45,66,0.15);
+    color: #e06070;
+}
+.litsycal-confirm-btn-danger:hover,
+.litsycal-confirm-btn-danger:focus { background-color: rgba(230,45,66,0.28); }
+
+/* Agenda meeting-join / URL button */
+.litsycal-agenda-join-btn {
+    border: none;
+    background: none;
+    padding: 1px 4px;
+    border-radius: 4px;
+}
+.litsycal-agenda-join-btn:hover { background-color: rgba(128,128,128,0.12); }
+
+.litsycal-agenda-join-icon {
+    icon-size: 15px;
+}
+
+/* Obsidian Calendar: embedded inside the native clock popup, so blend into
+ * the native date-menu surface instead of drawing a second card. */
+#calendarArea .datemenu-calendar-column .litsycal-calendar.litsycal-theme-dark {
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 2px 0 4px 0;
+}

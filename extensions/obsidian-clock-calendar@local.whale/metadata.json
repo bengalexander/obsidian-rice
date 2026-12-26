@@ -1,0 +1,13 @@
+{
+    "uuid": "obsidian-clock-calendar@local.whale",
+    "name": "Obsidian Calendar",
+    "description": "Replaces only the calendar section inside the native GNOME clock popup with a richer Litsycal month view and agenda, keeping Obsidian's clock pill, notification column, world clocks and weather.",
+    "shell-version": [
+        "48",
+        "49",
+        "50"
+    ],
+    "settings-schema": "org.gnome.shell.extensions.litsycal",
+    "gettext-domain": "litsycal@mlkonrad.github.com",
+    "version": 1
+}
