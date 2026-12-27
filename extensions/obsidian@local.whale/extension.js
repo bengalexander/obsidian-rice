@@ -457,15 +457,23 @@ export default class ObsidianExtension extends Extension {
 
         if (!this._dashboardOpen) {
             this._dashboardOpen = true;
+            // Invalidate any in-flight closing animation before reopening.
+            this._dashHideToken++;
             this._dashboard.show();
             this._positionDashboard();
             const dash = this._dashboard.actor;
+            dash.reactive = true;
             dash.remove_all_transitions();
             const animate = this._settings.get_boolean('animation-enabled') &&
                 St.Settings.get().enable_animations;
             if (animate) {
-                dash.opacity = 0;
-                dash.translation_y = -8;
+                // If the pointer re-enters while the panel is still fading out,
+                // continue from its current opacity/offset instead of flashing.
+                const midClose = dash.visible && dash.opacity < 255;
+                if (!midClose) {
+                    dash.opacity = 0;
+                    dash.translation_y = -8;
+                }
                 dash.ease({
                     opacity: 255,
                     translation_y: 0,
@@ -593,13 +601,40 @@ export default class ObsidianExtension extends Extension {
         }
         this._dashboardOpen = false;
         const dash = this._dashboard?.actor;
-        this._dashHideToken++;
+        const token = ++this._dashHideToken;
         this._releaseDashboardFocus();
-        if (dash) {
+        const animate = this._enabled &&
+            this._settings.get_boolean('animation-enabled') &&
+            St.Settings.get().enable_animations;
+        if (dash && animate) {
+            // Keep the actor mounted while it fades/slides away; hide the
+            // dashboard and stop its sampling timer once the animation ends.
             dash.remove_all_transitions();
-            dash.hide();
+            dash.reactive = false;
+            dash.ease({
+                opacity: 0,
+                translation_y: -8,
+                duration: 140,
+                mode: Clutter.AnimationMode.EASE_IN_CUBIC,
+                onComplete: () => {
+                    if (token !== this._dashHideToken || this._dashboardOpen || !this._dashboard)
+                        return;
+                    this._dashboard.hide();
+                    const actor = this._dashboard.actor;
+                    actor.opacity = 255;
+                    actor.translation_y = 0;
+                    actor.reactive = true;
+                },
+            });
+        } else {
+            if (dash) {
+                dash.remove_all_transitions();
+                dash.opacity = 255;
+                dash.translation_y = 0;
+                dash.reactive = true;
+            }
+            this._dashboard?.hide();
         }
-        this._dashboard?.hide();
         this._syncDismiss();
     }
 

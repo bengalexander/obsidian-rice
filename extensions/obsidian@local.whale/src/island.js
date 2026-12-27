@@ -358,6 +358,8 @@ export class DynamicIsland {
             // Two identical copies separated by a gap: wrapping the scroll
             // offset from (textW + gap) back to 0 is visually seamless, so
             // the text scrolls continuously like a looping LED ticker.
+            this._mediaLabel.x_align = Clutter.ActorAlign.START;
+            this._mediaLabel2.x_align = Clutter.ActorAlign.START;
             for (const label of [this._mediaLabel, this._mediaLabel2]) {
                 label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
                 label.set_width(this._marqueeTextW);
@@ -365,6 +367,11 @@ export class DynamicIsland {
             this._mediaTrail.set_width(gap);
             this._mediaLabel2.show();
         } else {
+            // Short titles fit inside the viewport, so centre them; only an
+            // overflowing title (animations disabled) is left-aligned/ellipsized.
+            this._mediaLabel.x_align = this._marqueeOverflow
+                ? Clutter.ActorAlign.START
+                : Clutter.ActorAlign.CENTER;
             this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             this._mediaLabel.set_width(viewport);
             this._mediaLabel2.hide();
