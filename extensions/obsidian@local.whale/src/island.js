@@ -156,23 +156,36 @@ export class DynamicIsland {
             y_align: Clutter.ActorAlign.CENTER,
         });
         const MEDIA_WIDTH = 168;
-        this._mediaClip = new St.Bin({
+        // Horizontal ScrollView gives us a real clipping viewport whose child
+        // is allocated at its full natural width (unlike St.Bin, which can
+        // allocate the label at viewport width and truncate the text layout).
+        this._mediaClip = new St.ScrollView({
             style_class: 'obsidian-island-marquee',
             width: MEDIA_WIDTH,
-            clip_to_allocation: true,
-            x_align: Clutter.ActorAlign.START,
-            y_align: Clutter.ActorAlign.CENTER,
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.NEVER,
+            enable_mouse_scrolling: false,
+            overlay_scrollbars: true,
             reactive: false,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._mediaScroller = new St.BoxLayout({
+            x_expand: false,
+            y_align: Clutter.ActorAlign.CENTER,
         });
         this._mediaLabel = new St.Label({
             style_class: 'obsidian-island-text obsidian-island-track',
             text: '',
+            x_expand: false,
             x_align: Clutter.ActorAlign.START,
             y_align: Clutter.ActorAlign.CENTER,
         });
         this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this._mediaLabel.clutter_text.single_line_mode = true;
-        this._mediaClip.set_child(this._mediaLabel);
+        this._mediaTrail = new St.Widget({ width: 0 });
+        this._mediaScroller.add_child(this._mediaLabel);
+        this._mediaScroller.add_child(this._mediaTrail);
+        this._mediaClip.set_child(this._mediaScroller);
         this._expandedEq = new EqBars(28, 15, 6);
         this._expandedEq.visible = false;
 
@@ -307,7 +320,9 @@ export class DynamicIsland {
             return;
         const viewport = 168;
         const text = this._mediaLabel.text || '';
-        this._mediaLabel.translation_x = 0;
+        this._resetMarquee();
+        // Measure the full single-line text with no fixed width/ellipsis.
+        this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this._mediaLabel.set_width(-1);
         const [, natural] = this._mediaLabel.get_preferred_width(-1);
         const textW = Math.max(0, Math.ceil(natural));
@@ -315,27 +330,34 @@ export class DynamicIsland {
         const overflow = !!text && textW > viewport;
         this._marqueeOverflow = overflow;
 
-        if (overflow && this._animationsEnabled()) {
+        this._applyMarqueeWidth(overflow && this._animationsEnabled());
+        this._syncMarquee();
+    }
+
+    _applyMarqueeWidth(scrolling) {
+        if (!this._mediaLabel || !this._mediaTrail)
+            return;
+        const viewport = 168;
+        const gap = 46;
+        if (scrolling) {
             this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-            this._mediaLabel.set_width(textW);
+            this._mediaLabel.set_width(this._marqueeTextW);
+            // Viewport-wide blank tail + gap lets the text leave completely
+            // and creates the train-LED blank pause before repeating.
+            this._mediaTrail.set_width(gap + viewport);
         } else {
             this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             this._mediaLabel.set_width(viewport);
+            this._mediaTrail.set_width(0);
+            this._resetMarquee();
         }
-        this._syncMarquee();
     }
 
     _syncMarquee() {
         if (!this._mediaLabel || !this._mediaClip)
             return;
         const animate = this._animationsEnabled();
-        if (this._marqueeOverflow && !animate) {
-            this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-            this._mediaLabel.set_width(168);
-        } else if (this._marqueeOverflow && animate) {
-            this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-            this._mediaLabel.set_width(this._marqueeTextW);
-        }
+        this._applyMarqueeWidth(this._marqueeOverflow && animate);
         const needed = !this._destroyed && this._expanded && !!this._media &&
             this._marqueeOverflow && animate;
         if (needed && !this._marqueeTimer) {
@@ -352,8 +374,14 @@ export class DynamicIsland {
                 const gap = 46;   // blank gap before the next pass
                 const cycle = Math.max(1, this._marqueeTextW + gap);
                 const travelled = Math.max(0, elapsed - 0.8) * speed; // brief initial hold
-                const offset = travelled % cycle;
-                this._mediaLabel.translation_x = -Math.round(offset);
+                const offset = Math.floor(travelled % cycle);
+                try {
+                    const adj = this._mediaClip.get_hadjustment();
+                    if (adj)
+                        adj.set_value(offset);
+                } catch (_e) {
+                    // ignore
+                }
                 return GLib.SOURCE_CONTINUE;
             });
         } else if (!needed && this._marqueeTimer) {
@@ -368,6 +396,13 @@ export class DynamicIsland {
     _resetMarquee() {
         if (this._mediaLabel)
             this._mediaLabel.translation_x = 0;
+        try {
+            const adj = this._mediaClip?.get_hadjustment?.();
+            if (adj)
+                adj.set_value(0);
+        } catch (_e) {
+            // ignore
+        }
     }
 
     _setExpanded(expand) {
@@ -616,6 +651,8 @@ export class DynamicIsland {
         this._expandedBin = null;
         this._expandedBox = null;
         this._mediaClip = null;
+        this._mediaScroller = null;
+        this._mediaTrail = null;
         this._mediaLabel = null;
         this._clockBox = null;
         this._dateMenu = null;
