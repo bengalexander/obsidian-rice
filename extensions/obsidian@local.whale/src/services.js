@@ -276,19 +276,142 @@ export const NetworkService = GObject.registerClass({
     }
 });
 
+function isBluetoothAudioDevice({UUIDs = [], Icon = '', Class = 0} = {}) {
+    // Audio Sink (A2DP) / Audio Source (HFP) service UUIDs.
+    if (Array.isArray(UUIDs) && UUIDs.some(u => typeof u === 'string' &&
+        (u.toLowerCase().startsWith('0000110a-') || u.toLowerCase().startsWith('0000110b-'))))
+        return true;
+    if (typeof Icon === 'string' && Icon.startsWith('audio-'))
+        return true;
+    const cls = Number(Class);
+    return Number.isFinite(cls) && cls > 0 && ((cls >> 8) & 0x1f) === 0x04;
+}
+
 export const BluetoothService = GObject.registerClass({
-    Signals: {'changed': {}},
+    Signals: {'changed': {}, 'audio-disconnected': {}},
 }, class BluetoothService extends GObject.Object {
     _init() {
         super._init();
         this._proxy = null;
         this._ready = false;
         this._adapterPath = null;
+        this._devices = new Map();
+        this._deviceSignalId = 0;
+        this._watchDevices();
         this._findAdapter().catch(e => {
             console.warn(`Obsidian: Bluetooth unavailable: ${e.message}`);
             this._ready = false;
             this.emit('changed');
         });
+    }
+
+    _watchDevices() {
+        try {
+            this._deviceSignalId = Gio.DBus.system.signal_subscribe(
+                'org.bluez', null, null, null, null,
+                Gio.DBusSignalFlags.NONE,
+                (_conn, _sender, path, iface, signal, params) => {
+                    try {
+                        this._onBlueZSignal(path, iface, signal, params);
+                    } catch (e) {
+                        console.warn(`Obsidian: Bluetooth device signal failed: ${e.message}`);
+                    }
+                });
+        } catch (e) {
+            console.warn(`Obsidian: Bluetooth device watch failed: ${e.message}`);
+        }
+    }
+
+    _onBlueZSignal(path, iface, signal, params) {
+        if (signal === 'PropertiesChanged' &&
+            iface === 'org.freedesktop.DBus.Properties') {
+            if (!path || !path.startsWith('/org/bluez/'))
+                return;
+            const [targetIface, changed] = params.recursiveUnpack();
+            if (!changed || typeof changed !== 'object')
+                return;
+            if (targetIface === 'org.bluez.Adapter1') {
+                // Powering the adapter off disconnects all devices.
+                if (changed.Powered === false) {
+                    let hadAudio = false;
+                    for (const rec of this._devices.values()) {
+                        if (rec.connected) {
+                            rec.connected = false;
+                            if (rec.audio)
+                                hadAudio = true;
+                        }
+                    }
+                    if (hadAudio)
+                        this.emit('audio-disconnected');
+                }
+                return;
+            }
+            if (targetIface !== 'org.bluez.Device1')
+                return;
+            this._applyDeviceProperties(path, changed, false);
+            return;
+        }
+        if (signal === 'InterfacesAdded' &&
+            iface === 'org.freedesktop.DBus.ObjectManager') {
+            const [objectPath, interfaces] = params.recursiveUnpack();
+            const props = interfaces?.['org.bluez.Device1'];
+            if (props && objectPath?.startsWith('/org/bluez/'))
+                this._applyDeviceProperties(objectPath, props, true);
+            return;
+        }
+        if (signal === 'InterfacesRemoved' &&
+            iface === 'org.freedesktop.DBus.ObjectManager') {
+            const [objectPath, removed] = params.recursiveUnpack();
+            if (!objectPath?.startsWith('/org/bluez/') || !Array.isArray(removed) ||
+                !removed.includes('org.bluez.Device1'))
+                return;
+            const rec = this._devices.get(objectPath);
+            if (!rec)
+                return;
+            this._devices.delete(objectPath);
+            if (rec.connected && rec.audio)
+                this.emit('audio-disconnected');
+        }
+    }
+
+    _applyDeviceProperties(path, props, isNew) {
+        let rec = this._devices.get(path);
+        if (!rec) {
+            if (!isNew && !('Connected' in props) && !('UUIDs' in props) &&
+                !('Icon' in props) && !('Class' in props))
+                return;
+            rec = {connected: false, audio: false, uuids: [], icon: '', class: 0};
+            this._devices.set(path, rec);
+        }
+        if (Array.isArray(props.UUIDs))
+            rec.uuids = props.UUIDs;
+        if ('Icon' in props)
+            rec.icon = typeof props.Icon === 'string' ? props.Icon : '';
+        if ('Class' in props)
+            rec.class = Number(props.Class) || 0;
+        rec.audio = isBluetoothAudioDevice({
+            UUIDs: rec.uuids,
+            Icon: rec.icon,
+            Class: rec.class,
+        });
+        if ('Connected' in props) {
+            const wasConnected = rec.connected;
+            rec.connected = !!props.Connected;
+            if (wasConnected && !rec.connected && rec.audio)
+                this.emit('audio-disconnected');
+        }
+    }
+
+    destroy() {
+        if (this._deviceSignalId) {
+            try {
+                Gio.DBus.system.signal_unsubscribe(this._deviceSignalId);
+            } catch (_e) {
+                // ignore
+            }
+            this._deviceSignalId = 0;
+        }
+        this._devices.clear();
     }
 
     get ready() { return this._ready; }
@@ -320,9 +443,19 @@ export const BluetoothService = GObject.registerClass({
                 });
         });
         for (const path of Object.keys(res || {})) {
-            if (res[path] && res[path]['org.bluez.Adapter1']) {
+            const interfaces = res[path] || {};
+            if (interfaces['org.bluez.Adapter1'] && !this._adapterPath)
                 this._adapterPath = path;
-                break;
+            const device = interfaces['org.bluez.Device1'];
+            if (!device)
+                continue;
+            if (this._devices.has(path)) {
+                // Keep live Connected state from signals; fill in metadata.
+                const meta = {...device};
+                delete meta.Connected;
+                this._applyDeviceProperties(path, meta, false);
+            } else {
+                this._applyDeviceProperties(path, device, true);
             }
         }
         if (!this._adapterPath)

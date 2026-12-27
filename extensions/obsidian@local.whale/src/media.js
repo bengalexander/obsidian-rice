@@ -53,6 +53,42 @@ function friendlySource(busName) {
     return tail.split('.').pop().replace(/^\w/, c => c.toUpperCase());
 }
 
+/**
+ * Pause every MPRIS player currently on the session bus. Used when a
+ * Bluetooth audio device disconnects so playback doesn't continue on speakers.
+ * Players that are already paused/stopped simply ignore the request.
+ */
+export function pauseAllMprisPlayers() {
+    let names = [];
+    try {
+        const res = Gio.DBus.session.call_sync('org.freedesktop.DBus',
+            '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListNames', null,
+            new GLib.VariantType('(as)'), Gio.DBusCallFlags.NONE, 1500, null);
+        names = res.deepUnpack()[0] || [];
+    } catch (e) {
+        console.warn(`Obsidian: MPRIS pause discovery failed: ${e.message}`);
+        return;
+    }
+    for (const name of names) {
+        if (!name.startsWith(MPRIS_PREFIX) ||
+            name === 'org.mpris.MediaPlayer2.playerctld')
+            continue;
+        try {
+            Gio.DBus.session.call(name, MPRIS_PATH, MPRIS_PLAYER_IFACE, 'Pause',
+                null, null, Gio.DBusCallFlags.NONE, 1500, null,
+                (conn, res) => {
+                    try {
+                        conn.call_finish(res);
+                    } catch (_e) {
+                        // player may have exited or not support Pause
+                    }
+                });
+        } catch (e) {
+            console.warn(`Obsidian: MPRIS Pause failed for ${name}: ${e.message}`);
+        }
+    }
+}
+
 const Spectrum = GObject.registerClass(
 class ObsidianSpectrum extends St.DrawingArea {
     _init() {

@@ -17,7 +17,7 @@ import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 
 import {PanelController} from './src/panel.js';
 import {SystemDashboard} from './src/dashboard.js';
-import {MediaOverlay} from './src/media.js';
+import {MediaOverlay, pauseAllMprisPlayers} from './src/media.js';
 import {HelpOverlay} from './src/help.js';
 import {DynamicIsland} from './src/island.js';
 import {
@@ -235,6 +235,8 @@ export default class ObsidianExtension extends Extension {
     _setupStatusBindings() {
         this._track(this._network, this._network.connect('changed', () => this._syncPanelStatus()));
         this._track(this._bluetooth, this._bluetooth.connect('changed', () => this._syncPanelStatus()));
+        this._track(this._bluetooth, this._bluetooth.connect('audio-disconnected',
+            () => this._onBluetoothAudioDisconnected()));
         this._track(this._battery, this._battery.connect('changed', () => this._syncPanelStatus()));
         this._track(this._caffeine, this._caffeine.connect('changed', () => this._syncPanelStatus()));
 
@@ -243,6 +245,14 @@ export default class ObsidianExtension extends Extension {
         this._track(this._mixer, this._mixer.connect('default-sink-changed', () => this._readVolumeStream()));
         this._readVolumeStream();
         this._syncPanelStatus();
+    }
+
+    _onBluetoothAudioDisconnected() {
+        try {
+            pauseAllMprisPlayers();
+        } catch (e) {
+            console.warn(`Obsidian: pausing media after Bluetooth disconnect failed: ${e.message}`);
+        }
     }
 
     _readVolumeStream() {
@@ -1005,8 +1015,11 @@ export default class ObsidianExtension extends Extension {
         this._caffeine?.destroy();
 
         // Let D-Bus proxies be garbage-collected with the extension instance.
+        if (this._bluetooth) {
+            this._bluetooth.destroy();
+            this._bluetooth = null;
+        }
         this._network = null;
-        this._bluetooth = null;
         this._airplane = null;
         this._battery = null;
         this._brightness = null;
