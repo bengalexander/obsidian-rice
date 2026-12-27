@@ -36,8 +36,12 @@ pub fn diagnostics_text() -> str needs { Host } {
     let ext_schema = if obs is .Some(o) { o.schema_id } else { "".clone() }
     line_push(mut t, "")
     line_push(mut t, "Discovery:")
-    line_push(mut t, "  Primary terminal: ${if which("gnome-terminal") is .Some(p) { "GNOME Terminal (${p})" } else { "Unavailable" }}")
-    line_push(mut t, "  Kitty: ${if which("kitty") is .Some(p) { "present (${p})" } else { "not installed — GNOME Terminal is primary" }}")
+    let kitty_info = which("kitty")
+    let term_info = which("gnome-terminal")
+    let primary_term = if kitty_info is .Some(p) { "Kitty (${p}) — translucent primary" } else if term_info is .Some(p) { "GNOME Terminal (${p})" } else { "Unavailable" }
+    line_push(mut t, "  Primary terminal: ${primary_term}")
+    line_push(mut t, "  Kitty: ${if kitty_info is .Some(p) { "present (${p}) — translucent config read-only" } else { "not installed — GNOME Terminal is primary" }}")
+    line_push(mut t, "  GNOME Terminal fallback: ${if term_info is .Some(p) { "present (${p})" } else { "not installed" }}")
     line_push(mut t, "  Fastfetch: ${if which("fastfetch") is .Some(p) { "present (${p})" } else { "not installed" }}")
     line_push(mut t, "  CAVA: ${if which("cava") is .Some(p) { "present (${p})" } else { "not installed" }}")
     line_push(mut t, "  Power profiles: ${power_info().replace("\n", " ")}")
@@ -63,7 +67,7 @@ pub fn diagnostics_text() -> str needs { Host } {
     line_push(mut t, "")
     line_push(mut t, "Known limitations (truthful capability state):")
     line_push(mut t, "  - Theme/palette editor, panel island geometry, dashboard widget ordering and media rendering extras are not supported by the deployed extensions and are shown read-only.")
-    line_push(mut t, "  - Kitty configuration editing is unavailable because Kitty is not installed; GNOME Terminal profile settings are managed instead.")
+    line_push(mut t, "  - Kitty translucency/palette are configured in ~/.config/kitty/kitty.conf and shown read-only; the GNOME Terminal fallback profile settings are editable here.")
     line_push(mut t, "  - Workspace names, active/occupied workspace state and window rules are not exposed by GNOME Shell 48 settings on Wayland.")
     line_push(mut t, "  - Caffeine runtime state is observed session-wide via org.gnome.SessionManager.IsInhibited(8); attribution to a single app is not exposed by GNOME SessionManager.")
     line_push(mut t, "  - No background daemon, network access, telemetry or shell command editor is included.")

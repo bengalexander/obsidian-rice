@@ -15,7 +15,7 @@ Ten primary pages, navigable from the sidebar and searchable from the header:
 | **Status bar** | Obsidian panel islands enable key, GNOME clock date/seconds/weekday, fixed layout/geometry/indicators readouts. |
 | **Dashboard** | Hover dashboard enable, open/close delays, animations, Caffeine start-on preference, Caffeine runtime observation, unused `caffeine-enabled` key and fixed widget set. |
 | **Media** | Media overlay enable, CAVA enabled/bars/framerate, CAVA/MPRIS readouts, preferred-player/rendering limitations, clearly labelled schematic preview (not live audio). |
-| **Terminal** | Real **GNOME Terminal** Obsidian profile (font, colours, theme/system-font toggles, cursor shape/blink), shell/prompt status, Kitty-absent note, Open test terminal, read-only Debian/Fastfetch preview and typography/colour preview. |
+| **Terminal** | Primary **Kitty** translucent terminal (installed; `background_opacity 0.85` configured read-only in `~/.config/kitty/kitty.conf`), real **GNOME Terminal** fallback profile (font, colours, theme/system-font toggles, cursor shape/blink), shell/prompt status, Open terminal, read-only Debian Fastfetch banner + system-summary preview and typography/colour preview. |
 | **Shortcuts** | Searchable/grouped inventory of discoverable global bindings, capture dialog, Clear/Reset, collision detection among live + pending edits, protected session/power/accessibility shortcuts, explicit reassign-both transaction. |
 | **Workspaces** | Fixed workspace count (1–10), dynamic mode, current mode and honest limitations. Extra workspaces are click-only: no shortcuts are added automatically; numbered panel pills (one per workspace, up to 10) and GNOME overview let you switch by clicking. |
 | **Performance** | Live CPU/RAM/battery/temperature sampling only while the page is visible, power profile via power-profiles-daemon, battery-friendly staged preset, managed component health and GNOME Settings link. |
@@ -33,7 +33,7 @@ native/blood_api.h       generated C header for Blood @export functions (regener
 *.blood                  Blood core: registry, discovery, validation, state, transactions, plans,
                          shortcuts, snapshots/journal/history, diagnostics, performance, search
 scripts/                 build.sh, install.sh, uninstall.sh, verify.sh
-assets/, packaging/      original monochrome Obsidian icon + desktop entry template
+assets/, packaging/      raster obsidian-shard app icon (PNG) + desktop entry template
 tests/                   isolated gates and developer tests (logic, FFI, B-04 widgets, AT-SPI UI, lifecycle)
 docs/                    TOOLCHAIN, FFI-SAFETY, CONFIGURATION-MAP (+ inventory.tsv), ROLLBACK, TEST-REPORT
 ```
@@ -68,7 +68,7 @@ Installs:
 
 - `~/.local/bin/obsidian-settings` (absolute native executable)
 - `~/.local/share/applications/org.obsidian.Settings.desktop`
-- `~/.local/share/icons/hicolor/scalable/apps/org.obsidian.Settings.svg`
+- `~/.local/share/icons/hicolor/512x512/apps/org.obsidian.Settings.png`
 - `~/.local/share/obsidian-settings/install.json` (app-owned metadata; Overview shows repo revision)
 
 Install itself writes **no rice setting, extension file or config**. Launch from the GNOME app grid/search (**Obsidian Settings**) or `obsidian-settings`. On first launch the app creates a protected **Initial adoption snapshot** of current managed settings and shortcuts; no values are changed.
@@ -85,7 +85,7 @@ Install itself writes **no rice setting, extension file or config**. Launch from
 
 The running rice differs from parts of the original desktop specification. These differences are surfaced in the UI and never silently “fixed”:
 
-- **Kitty is not installed**; the deployable primary terminal is **GNOME Terminal**, so the Terminal page manages the real GNOME Terminal profile. Kitty YAML/comment editing is unavailable.
+- **Kitty is installed as the primary translucent terminal** (`kitty.desktop`, Super+Q/default terminal); its `kitty.conf` opacity/palette are reported read-only and not rewritten by this app. **GNOME Terminal remains installed as the opaque fallback**, and the Terminal page manages its real profile settings. Kitty YAML/comment editing is unavailable.
 - The deployed Obsidian extension exposes **no schema keys** for palette tokens, panel island geometry, dashboard widget ordering/visibility, media rendering extras or custom lock/GDM appearance; these are shown as fixed/read-only with explanations. No second token system or fake switches were invented.
 - `caffeine-enabled` exists in the extension schema but is not read by the deployed extension; the Caffeine pill is always shown. It is reported read-only. Runtime caffeine status is observed session-wide via `org.gnome.SessionManager.IsInhibited(8)` and is kept distinct from `caffeine-default-on`.
 - Workspace names, active/occupied workspace state and window rules are not exposed by GNOME Shell 48 settings on Wayland; shown unavailable. GNOME Shell's debug evaluation interface is deliberately not used.

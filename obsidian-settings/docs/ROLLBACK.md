@@ -83,6 +83,6 @@ gsettings set "org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/prof
 
 ## Removing the app
 
-- `scripts/uninstall.sh` removes `~/.local/bin/obsidian-settings`, `~/.local/share/applications/org.obsidian.Settings.desktop`, and `~/.local/share/icons/hicolor/scalable/apps/org.obsidian.Settings.svg`. It leaves all app data/snapshots intact by default for recovery.
+- `scripts/uninstall.sh` removes `~/.local/bin/obsidian-settings`, `~/.local/share/applications/org.obsidian.Settings.desktop`, and `~/.local/share/icons/hicolor/512x512/apps/org.obsidian.Settings.png`. It leaves all app data/snapshots intact by default for recovery.
 - `scripts/uninstall.sh --remove-data` additionally deletes `$XDG_DATA_HOME/obsidian-settings` (snapshots, commits, journal, install metadata) and is irreversible; it never touches the rice, GNOME extensions, wallpapers, terminal profile, custom shortcuts or Blood toolchain.
 - Uninstall was tested (real default and isolated `--remove-data` paths): unrelated `.desktop` files and rice configuration remain intact; reinstalling preserves existing snapshots. No settings are reset by install or uninstall.

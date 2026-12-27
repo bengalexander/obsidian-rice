@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Obsidian — bind the Copilot key to open a new GNOME Terminal running Zsh + opencode.
+# Obsidian — bind the Copilot key to open a new Kitty window running Zsh + opencode.
 #
 # On this Lenovo the Copilot key arrives as kernel KEY_F23; with XKB's inet
 # mapping <FK23> produces keysym XF86TouchpadOff, usually together with

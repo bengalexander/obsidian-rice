@@ -2067,7 +2067,7 @@ static char *find_setting_field(GPtrArray *lines, const char *id, guint idx) {
 static void build_terminal_preview(App *a, GtkWidget *page_box, GPtrArray *lines) {
     AdwPreferencesGroup *group = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
     group_set_title(group, "Preview");
-    group_set_description(group, "Preview-only illustrations. The Debian logo is captured read-only from the installed Fastfetch with a bounded fixed invocation; the typography sample uses the active profile values.");
+    group_set_description(group, "Preview-only illustrations. The Debian Fastfetch banner is captured read-only from the installed Fastfetch with a bounded fixed invocation; the typography sample uses the active profile values.");
     char *font = find_setting_field(lines, "terminal.font", 5);
     char *fg = find_setting_field(lines, "terminal.foreground", 5);
     char *bg = find_setting_field(lines, "terminal.background", 5);
@@ -2084,35 +2084,47 @@ static void build_terminal_preview(App *a, GtkWidget *page_box, GPtrArray *lines
     AdwActionRow *row = ADW_ACTION_ROW(adw_action_row_new());
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "Typography & colour preview (illustrative)");
-    adw_action_row_set_subtitle(row, "Uses the staged/current GNOME Terminal profile font and foreground/background values.");
+    adw_action_row_set_subtitle(row, "Uses the staged/current GNOME Terminal fallback profile font and foreground/background values; primary Kitty uses its own kitty.conf palette.");
     gtk_widget_set_size_request(sample, 340, 84);
     gtk_widget_set_valign(sample, GTK_ALIGN_CENTER);
     adw_action_row_add_suffix(row, sample);
     adw_preferences_group_add(group, GTK_WIDGET(row));
+    gtk_box_append(GTK_BOX(page_box), GTK_WIDGET(group));
+
+    GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_add_css_class(card, "obs-card");
+    GtkWidget *head = gtk_label_new("Debian Fastfetch banner (read-only)");
+    gtk_label_set_xalign(GTK_LABEL(head), 0.0f);
+    gtk_widget_add_css_class(head, "title-4");
+    gtk_box_append(GTK_BOX(card), head);
 
     const char *logo_out = B_action(a->blood, "terminal.debian_logo", "");
-    AdwActionRow *logo_row = ADW_ACTION_ROW(adw_action_row_new());
-    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(logo_row), FALSE);
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(logo_row), "Debian logo from installed Fastfetch (read-only)");
     if (g_str_has_prefix(logo_out, "text\t")) {
+        GtkWidget *desc = gtk_label_new("Captured from: fastfetch --logo debian --structure os:kernel:de:wm:cpu:gpu:memory:uptime (Debian logo + compact system summary; no username or hostname fields).");
+        gtk_label_set_xalign(GTK_LABEL(desc), 0.0f);
+        gtk_label_set_wrap(GTK_LABEL(desc), TRUE);
+        gtk_widget_add_css_class(desc, "dim-label");
+        gtk_box_append(GTK_BOX(card), desc);
         GtkWidget *logo = gtk_label_new(logo_out + 5);
         gtk_label_set_xalign(GTK_LABEL(logo), 0.0f);
+        gtk_label_set_yalign(GTK_LABEL(logo), 0.0f);
         gtk_widget_set_name(logo, "obs-terminal-logo");
         gtk_widget_add_css_class(logo, "obs-mono-preview");
         gtk_label_set_selectable(GTK_LABEL(logo), FALSE);
-        gtk_widget_set_margin_top(logo, 8);
-        gtk_widget_set_margin_bottom(logo, 8);
-        adw_action_row_set_subtitle(logo_row, "Captured from: fastfetch --logo debian --logo-type small --structure os (no personal fields).");
         GtkWidget *sw = gtk_scrolled_window_new();
-        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), logo);
-        gtk_widget_set_size_request(sw, 420, 130);
-        adw_action_row_add_suffix(logo_row, sw);
+        gtk_widget_set_size_request(sw, 600, 300);
+        gtk_widget_set_hexpand(sw, TRUE);
+        gtk_box_append(GTK_BOX(card), sw);
     } else {
-        adw_action_row_set_subtitle(logo_row, g_str_has_prefix(logo_out, "error\t") ? logo_out + 6 : "Unavailable");
+        GtkWidget *err = gtk_label_new(g_str_has_prefix(logo_out, "error\t") ? logo_out + 6 : "Unavailable");
+        gtk_label_set_xalign(GTK_LABEL(err), 0.0f);
+        gtk_label_set_wrap(GTK_LABEL(err), TRUE);
+        gtk_widget_add_css_class(err, "obs-unavailable");
+        gtk_box_append(GTK_BOX(card), err);
     }
-    adw_preferences_group_add(group, GTK_WIDGET(logo_row));
-    gtk_box_append(GTK_BOX(page_box), GTK_WIDGET(group));
+    gtk_box_append(GTK_BOX(page_box), card);
     g_free(font); g_free(fg); g_free(bg);
 }
 

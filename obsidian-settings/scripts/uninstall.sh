@@ -18,14 +18,14 @@ done
 
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/obsidian-settings"
 
 BIN_DEST="$BIN_DIR/obsidian-settings"
 DESKTOP_DEST="$APPS_DIR/org.obsidian.Settings.desktop"
-ICON_DEST="$ICONS_DIR/org.obsidian.Settings.svg"
+ICON_DEST="$ICONS_DIR/org.obsidian.Settings.png"
 
-rm -f "$BIN_DEST" "$DESKTOP_DEST" "$ICON_DEST"
+rm -f "$BIN_DEST" "$DESKTOP_DEST" "$ICON_DEST" "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/org.obsidian.Settings.svg"
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
 fi

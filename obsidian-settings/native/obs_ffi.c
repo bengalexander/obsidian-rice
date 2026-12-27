@@ -1213,25 +1213,75 @@ int32_t obs_c_which(const uint8_t *name_p, size_t name_len, uint8_t *out, size_t
     return rc;
 }
 
-/* Strip ANSI/control cursor sequences from bounded Fastfetch output. */
-static char *strip_ansi(const char *in) {
-    GString *s = g_string_new(NULL);
+/* Render bounded Fastfetch terminal output into aligned plain text.
+ * Fastfetch prints the logo first, then uses CSI cursor-up/column sequences
+ * to draw the system summary to the right of it.  A tiny cursor emulator
+ * reconstructs that two-column layout without invoking a shell or any
+ * external terminal parser.  Colors and other non-layout CSI sequences are
+ * ignored; the result is UTF-8 plain text bounded to 128 x 512 cells. */
+#define FF_MAX_ROWS 128
+#define FF_MAX_COLS 512
+
+static char *render_fastfetch_plain(const char *in) {
+    char *grid = g_malloc0((gsize)FF_MAX_ROWS * FF_MAX_COLS);
+    for (int i = 0; i < FF_MAX_ROWS * FF_MAX_COLS; i++) grid[i] = ' ';
+    int row = 0, col = 0, max_content_row = -1, max_content_col = 0;
     for (size_t i = 0; in[i] != '\0'; i++) {
         unsigned char c = (unsigned char)in[i];
         if (c == 0x1b) {
             if (in[i + 1] == '[') {
-                i += 2;
-                while (in[i] != '\0' && !(in[i] >= '@' && in[i] <= '~')) i++;
+                size_t j = i + 2;
+                int n = 0, have_n = 0;
+                while (in[j] != '\0' && ((in[j] >= '0' && in[j] <= '9') || in[j] == ';')) {
+                    if (in[j] >= '0' && in[j] <= '9') {
+                        have_n = 1;
+                        if (n < 100000) n = n * 10 + (in[j] - '0');
+                    }
+                    j++;
+                }
+                if (!have_n) n = 1;
+                if (in[j] == '\0') { i = j - 1; continue; }
+                char final = in[j];
+                if (final == 'G') col = (n > 0 ? n - 1 : 0);
+                else if (final == 'A') row = MAX(0, row - n);
+                else if (final == 'B') row += n;
+                else if (final == 'C') col += n;
+                else if (final == 'D') col = MAX(0, col - n);
+                else if (final == 'E') { row += n; col = 0; }
+                else if (final == 'F') { row = MAX(0, row - n); col = 0; }
+                else if (final == 'H' || final == 'f') {
+                    int r = 1, cc = 1;
+                    sscanf(in + i + 2, "%d;%d", &r, &cc);
+                    row = MAX(0, r - 1);
+                    col = MAX(0, cc - 1);
+                }
+                i = j;
                 continue;
             }
             i++;
             continue;
         }
-        if (c == '\r') { continue; }
-        if (c == '\t') { g_string_append_c(s, ' '); continue; }
-        if (c < 0x20 && c != '\n') continue;
-        g_string_append_c(s, (char)c);
+        if (c == '\r') { col = 0; continue; }
+        if (c == '\n') { row++; col = 0; continue; }
+        if (c == '\t') { col = (col + 8) & ~7; continue; }
+        if (c < 0x20 || c == 0x7f) continue;
+        if (row >= 0 && row < FF_MAX_ROWS && col >= 0 && col < FF_MAX_COLS - 1) {
+            grid[row * FF_MAX_COLS + col] = (char)c;
+            if (col > max_content_col) max_content_col = col;
+            if (row > max_content_row) max_content_row = row;
+        }
+        col++;
     }
+    GString *s = g_string_new(NULL);
+    if (max_content_row >= 0) {
+        for (int r = 0; r <= max_content_row; r++) {
+            int last = max_content_col;
+            while (last >= 0 && grid[r * FF_MAX_COLS + last] == ' ') last--;
+            if (last >= 0) g_string_append_len(s, grid + r * FF_MAX_COLS, last + 1);
+            if (r < max_content_row) g_string_append_c(s, '\n');
+        }
+    }
+    g_free(grid);
     return g_string_free(s, FALSE);
 }
 
@@ -1239,12 +1289,13 @@ int32_t obs_c_debian_logo(uint8_t *out, size_t out_len) {
     if (out && out_len) out[0] = '\0';
     char *ff = g_find_program_in_path("fastfetch");
     if (ff == NULL) return -1;
-    const char *argv[] = { ff, "--logo", "debian", "--logo-type", "small", "--structure", "os", NULL };
+    const char *argv[] = { ff, "--logo", "debian",
+        "--structure", "os:kernel:de:wm:cpu:gpu:memory:uptime", NULL };
     char buf[8192];
-    CmdResult r = run_capture(argv, 2500, (uint8_t *)buf, sizeof buf);
+    CmdResult r = run_capture(argv, 3000, (uint8_t *)buf, sizeof buf);
     g_free(ff);
     if (r.exit_code != 0 || r.out_len == 0) return -1;
-    char *clean = strip_ansi(buf);
+    char *clean = render_fastfetch_plain(buf);
     int32_t rc = copy_out(clean, out, out_len);
     g_free(clean);
     return rc;
@@ -1270,7 +1321,10 @@ int32_t obs_c_open_folder(const uint8_t *path_p, size_t path_len) {
 }
 
 int32_t obs_c_open_terminal(void) {
-    char *term = g_find_program_in_path("gnome-terminal");
+    /* Prefer Kitty (primary translucent terminal); GNOME Terminal is the
+     * installed opaque fallback. Both are fixed argv with no shell. */
+    char *term = g_find_program_in_path("kitty");
+    if (term == NULL) term = g_find_program_in_path("gnome-terminal");
     if (term == NULL) return -1;
     const char *argv[] = { term, NULL };
     GError *err = NULL;

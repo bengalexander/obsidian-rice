@@ -6,9 +6,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="${1:-$ROOT/build/obsidian-settings}"
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
 DESKTOP_DEST="$APPS_DIR/org.obsidian.Settings.desktop"
-ICON_DEST="$ICONS_DIR/org.obsidian.Settings.svg"
+ICON_DEST="$ICONS_DIR/org.obsidian.Settings.png"
 
 fail=0
 ok() { echo "ok: $*"; }

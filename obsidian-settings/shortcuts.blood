@@ -157,7 +157,7 @@ fn known_title(schema_kind: str, key: str) -> str {
     }
     if schema_kind == "obs" {
         if key == "media-keybinding" { return "Media dashboard (Super+M)" }
-        if key == "kitty-keybinding" { return "Launch GNOME Terminal (Super+Q baseline)" }
+        if key == "kitty-keybinding" { return "Launch Terminal (Super+Q baseline)" }
         if key == "spotify-keybinding" { return "Open / focus Spotify (Super+S baseline)" }
         if key == "files-keybinding" { return "New Files window" }
         if key == "help-keybinding" { return "Toggle keyboard shortcuts help" }

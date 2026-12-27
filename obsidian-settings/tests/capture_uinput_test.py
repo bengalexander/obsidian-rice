@@ -49,7 +49,7 @@ try:
         return None
     side=find('list','')
     side.select_child(6); time.sleep(1.0)
-    edit=find('button','Edit shortcut: Launch GNOME Terminal (Super+Q baseline)')
+    edit=find('button','Edit shortcut: Launch Terminal (Super+Q baseline)')
     check(edit is not None,'edit shortcut button available')
     edit.do_action(0); time.sleep(0.9)
     frame=None

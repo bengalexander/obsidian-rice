@@ -106,7 +106,9 @@ def scenario_pages():
             check(s.find('button','Choose wallpaper…') is not None, 'Appearance has Choose wallpaper button')
             check(s.find('checkbox','System animations') is not None or s.find('check box','System animations') is not None, 'Appearance has accessible switch')
         if title=='Terminal':
-            check(any('OS:' in t for t in s.texts()), 'Terminal Debian logo preview contains captured output')
+            texts = s.texts()
+            check(any('OS:' in t and 'Kernel:' in t and 'Debian' in t for t in texts), 'Terminal Fastfetch preview contains Debian logo and system summary')
+            check(not any('--_OS' in t for t in texts), 'Terminal Fastfetch preview layout is not mangled')
         if title=='Media':
             check(s.find('label','Schematic spectrum') is not None, 'Media schematic preview labelled')
         if title=='Performance':
@@ -117,7 +119,7 @@ def scenario_pages():
             s.sidebar().select_child(9); time.sleep(0.6)
             check(s.alive(), 'navigating away from Performance stops cleanly')
     s.go(6,'Shortcuts')
-    check(s.find('button','Edit shortcut: Launch GNOME Terminal (Super+Q baseline)',sub=True) is not None, 'Shortcuts page renders editable bindings')
+    check(s.find('button','Edit shortcut: Launch Terminal (Super+Q baseline)',sub=True) is not None, 'Shortcuts page renders editable bindings')
     s.close()
 
 def scenario_diag():
@@ -177,13 +179,13 @@ def scenario_shortcuts():
     print('\n== scenario_shortcuts ==')
     s=Session('shortcuts')
     s.go(6,'Shortcuts')
-    edit=s.find('button','Edit shortcut: Launch GNOME Terminal (Super+Q baseline)')
+    edit=s.find('button','Edit shortcut: Launch Terminal (Super+Q baseline)')
     check(edit is not None, 'Edit shortcut button found')
     edit.do_action(0); time.sleep(0.7)
     check(s.find('button','Assign') is not None and s.find('button','Clear binding') is not None, 'capture dialog opens with Assign/Clear/Cancel')
     s.click('button','Cancel')
     check(s.find('button','Assign') is None, 'capture dialog closes on Cancel')
-    clr=s.find('button','Clear shortcut binding: Launch GNOME Terminal (Super+Q baseline)')
+    clr=s.find('button','Clear shortcut binding: Launch Terminal (Super+Q baseline)')
     clr.do_action(0); time.sleep(0.8)
     check(s.find('label','1 pending change') is not None, 'footer shows one pending change')
     applies=[node for d,r,n,node in s.walk() if r=='button' and n=='Apply']

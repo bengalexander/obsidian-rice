@@ -119,7 +119,7 @@ def scenario_close_pending():
         # navigate Shortcuts
         side=find(app,'list','')
         side.select_child(6); time.sleep(1.0)
-        clr=find(app,'button','Clear shortcut binding: Launch GNOME Terminal (Super+Q baseline)')
+        clr=find(app,'button','Clear shortcut binding: Launch Terminal (Super+Q baseline)')
         if not clr: check(False,'clear shortcut button found'); p.kill(); continue
         clr.do_action(0); time.sleep(0.8)
         btn=close_window_button(app)

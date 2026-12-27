@@ -35,6 +35,10 @@ cp -f "$REPO/kitty/themes/obsidian.conf" "$HERE/.config/kitty/obsidian.conf"
 cp -f "$REPO/shell/starship.toml" "$HERE/.config/starship.toml"
 cp -f "$REPO/shell/fastfetch.jsonc" "$HERE/.config/fastfetch/obsidian.jsonc"
 cp -f "$REPO/cava/config" "$HERE/.config/obsidian-rice/cava.conf"
+# Kitty is the primary terminal (Super+Q + xdg-terminal-exec user preference);
+# GNOME Terminal stays installed as the opaque fallback.
+printf 'kitty.desktop\n' > "$HERE/.config/xdg-terminals.list"
+printf 'kitty.desktop\n' > "$HERE/.config/gnome-xdg-terminals.list"
 
 # Managed Zsh include block (only once; does not alter the login shell).
 ZSH_BLOCK_START="# >>> obsidian-rice >>>"

@@ -124,14 +124,14 @@ int main(int argc, char **argv) {
     const char *apr = b0(h, obs_apply);
     CHECK(has(apr, "result\tcommitted\t"), "reassign transaction commits");
     const char *sc2 = b0(h, obs_shortcuts);
-    if (!has(sc2, "shortcut:obs:kitty-keybinding\tObsidian\tLaunch GNOME Terminal (Super+Q baseline)\tObsidian extension\tGlobal\t\t")) { const char *q = strstr(sc2, "shortcut:obs:kitty-keybinding"); if (q) printf("DEBUG sc2=[%.200s]\n", q); }
-    CHECK(has(sc2, "shortcut:obs:kitty-keybinding\tObsidian\tLaunch GNOME Terminal (Super+Q baseline)\tObsidian extension\tGlobal\t\t"), "kitty-keybinding cleared");
+    if (!has(sc2, "shortcut:obs:kitty-keybinding\tObsidian\tLaunch Terminal (Super+Q baseline)\tObsidian extension\tGlobal\t\t")) { const char *q = strstr(sc2, "shortcut:obs:kitty-keybinding"); if (q) printf("DEBUG sc2=[%.200s]\n", q); }
+    CHECK(has(sc2, "shortcut:obs:kitty-keybinding\tObsidian\tLaunch Terminal (Super+Q baseline)\tObsidian extension\tGlobal\t\t"), "kitty-keybinding cleared");
     CHECK(has(sc2, "shortcut:wm:close\tWindows\tClose focused window (ordinary close)\tGNOME window manager\tGlobal\t<Super>q"), "close now has Super+q");
     const char *un2 = undo(h, 0);
     if (!has(un2, "result\tcommitted\t")) { char *e = esc(un2); printf("DEBUG un2=[%s]\n", e); g_free(e); }
     CHECK(has(un2, "result\tcommitted\t"), "undo restores both shortcuts");
     const char *sc3 = b0(h, obs_shortcuts);
-    CHECK(has(sc3, "shortcut:obs:kitty-keybinding\tObsidian\tLaunch GNOME Terminal (Super+Q baseline)\tObsidian extension\tGlobal\t<Super>q"), "kitty-keybinding restored by undo");
+    CHECK(has(sc3, "shortcut:obs:kitty-keybinding\tObsidian\tLaunch Terminal (Super+Q baseline)\tObsidian extension\tGlobal\t<Super>q"), "kitty-keybinding restored by undo");
     CHECK(has(propose(h, "shortcut:media:logout", "<Super>z"), "error\tProtected"), "protected shortcut cannot be edited");
 
     /* extra workspaces are click-only: no automatic keybindings are added */

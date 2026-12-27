@@ -28,7 +28,7 @@ import {
 const VOL_ICONS = ['audio-volume-muted-symbolic', 'audio-volume-low-symbolic',
     'audio-volume-medium-symbolic', 'audio-volume-high-symbolic'];
 const APP_IDS = {
-    terminal: 'org.gnome.Terminal.desktop',
+    terminal: 'kitty.desktop',
     spotify: 'com.spotify.Client.desktop',
     files: 'org.gnome.Nautilus.desktop',
 };
@@ -36,6 +36,7 @@ const APP_IDS = {
 export default class ObsidianExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
+        this._cleanupTempSuperQ();
 
         // ---- Native service adapters ------------------------------------
         this._network = new NetworkService();
@@ -829,6 +830,25 @@ export default class ObsidianExtension extends Extension {
             app.open_new_window(-1);
         } catch (_e) {
             app.activate();
+        }
+    }
+
+    // One-time migration: while the previous extension module was still
+    // loaded in the running session, Super+Q was temporarily provided by a
+    // native custom keybinding. Remove that shim and restore the extension's
+    // own kitty-keybinding so Super+Q launches Kitty cleanly after reload.
+    _cleanupTempSuperQ() {
+        const TEMP_PATH = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/obsidian-super-q-temp/';
+        try {
+            const media = new Gio.Settings({schema_id: 'org.gnome.settings-daemon.plugins.media-keys'});
+            const paths = media.get_strv('custom-keybindings');
+            if (!paths.includes(TEMP_PATH))
+                return;
+            media.set_strv('custom-keybindings', paths.filter(p => p !== TEMP_PATH));
+            if (this._settings.get_strv('kitty-keybinding').length === 0)
+                this._settings.set_strv('kitty-keybinding', ['<Super>q']);
+        } catch (e) {
+            console.warn(`Obsidian: temporary Super+Q cleanup failed: ${e.message}`);
         }
     }
 

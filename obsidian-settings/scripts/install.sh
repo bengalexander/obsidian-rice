@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN_SRC="$ROOT/build/obsidian-settings"
-ICON_SRC="$ROOT/assets/org.obsidian.Settings.svg"
+ICON_SRC="$ROOT/assets/org.obsidian.Settings.png"
 DESKTOP_TEMPLATE="$ROOT/packaging/org.obsidian.Settings.desktop.in"
 
 if [ ! -x "$BIN_SRC" ]; then
@@ -18,11 +18,11 @@ fi
 
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/obsidian-settings"
 BIN_DEST="$BIN_DIR/obsidian-settings"
 DESKTOP_DEST="$APPS_DIR/org.obsidian.Settings.desktop"
-ICON_DEST="$ICONS_DIR/org.obsidian.Settings.svg"
+ICON_DEST="$ICONS_DIR/org.obsidian.Settings.png"
 
 case "$BIN_DIR" in /*) ;; *) echo "error: XDG_BIN_HOME must resolve to an absolute path" >&2; exit 1;; esac
 case "$APPS_DIR" in /*) ;; *) echo "error: XDG_DATA_HOME must resolve to an absolute path" >&2; exit 1;; esac
@@ -35,6 +35,11 @@ install -m 0755 "$BIN_SRC" "$BIN_DEST.tmp.$$"
 mv -f "$BIN_DEST.tmp.$$" "$BIN_DEST"
 install -m 0644 "$ICON_SRC" "$ICON_DEST.tmp.$$"
 mv -f "$ICON_DEST.tmp.$$" "$ICON_DEST"
+# Replace the earlier monochrome SVG icon with the raster photo-style icon.
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/org.obsidian.Settings.svg"
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" >/dev/null 2>&1 || true
+fi
 
 # Escape the absolute Exec path for the desktop entry Exec field and sed substitution.
 EXEC_PATH="$BIN_DEST"

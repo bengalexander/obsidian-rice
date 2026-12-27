@@ -19,7 +19,7 @@ fn page_description(page: str) -> str {
     if page == "Status bar" { return "Obsidian panel islands, clock display and fixed geometry from the deployed extension." }
     if page == "Dashboard" { return "Hover control centre behaviour, Caffeine preference versus runtime state, and fixed widgets." }
     if page == "Media" { return "Super+M media overlay settings, MPRIS observation and CAVA visualiser controls." }
-    if page == "Terminal" { return "GNOME Terminal Obsidian profile settings, shell status and a read-only Debian branding preview." }
+    if page == "Terminal" { return "Primary translucent Kitty terminal (read-only config), GNOME Terminal fallback profile settings, shell status and a read-only Debian Fastfetch preview." }
     if page == "Shortcuts" { return "Discoverable active keyboard bindings with capture, collision detection and protected controls." }
     if page == "Workspaces" { return "Workspace count, mode and linked shortcuts for this desktop." }
     if page == "Performance" { return "Read-only resource sampling while this page is visible, power profile and managed component health." }
@@ -34,7 +34,7 @@ fn section_for(d: SettingDesc) -> str {
     if d.page == "Dashboard" { return "Hover dashboard" }
     if d.page == "Media" { return "Media overlay & visualiser" }
     if d.page == "Terminal" && (d.id == "terminal.open_test" || d.id == "terminal.primary" || d.id == "terminal.kitty" || d.id == "terminal.shell" || d.id == "terminal.profile" || d.id == "terminal.branding") { return "Terminal & shell" }
-    if d.page == "Terminal" { return "GNOME Terminal profile" }
+    if d.page == "Terminal" { return "GNOME Terminal fallback profile" }
     if d.page == "Workspaces" { return "Workspace configuration" }
     if d.page == "Performance" { return "Power & managed components" }
     if d.page == "Backup" && (d.id == "backup.adoption" || d.id == "backup.last_verified" || d.id == "backup.journal" || d.id == "backup.retention" || d.id == "backup.location") { return "Backup status" }
@@ -49,7 +49,7 @@ fn section_subtitle(section: str) -> str {
     if section == "Caffeine" { return "The preference and the session runtime observation are kept distinct." }
     if section == "Hover dashboard" { return "Changes apply live where the extension reads the key per interaction, otherwise after extension reload/login." }
     if section == "Media overlay & visualiser" { return "The extension starts CAVA only while the overlay is open; playback is never interrupted by saving settings." }
-    if section == "Terminal & shell" { return "GNOME Terminal profile is the deployed primary terminal; Kitty is not installed." }
+    if section == "Terminal & shell" { return "Kitty is the primary translucent terminal; the GNOME Terminal profile below remains editable as the opaque fallback." }
     if section == "Workspace configuration" { return "Obsidian starts with five fixed workspaces and numbered panel pills. Extra workspaces have no keyboard shortcuts by default; click their pills to switch." }
     if section == "Power & managed components" { return "Volatile power profile and read-only component status." }
     if section == "Backup & history actions" { return "Every mutation is snapshotted, journaled, verified and reversible." }
@@ -160,11 +160,14 @@ fn overview_model(st: State) -> str needs { Host } {
     let gtk = sysinfo_value(sys, "gtk")
     let adw = sysinfo_value(sys, "adwaita")
     line_push(mut text, metric_line("overview.toolkit", "Toolkit", "GTK ${gtk} · Libadwaita ${adw}", "Runtime toolkit versions used by this native application."))
+    let kitty_path = which("kitty") ?? ""
     let term_path = which("gnome-terminal") ?? ""
-    if term_path.is_empty() {
-        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "Unavailable — GNOME Terminal not found", "The deployed rice expects GNOME Terminal as the primary terminal."))
+    if !kitty_path.is_empty() {
+        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "Kitty — translucent (background_opacity 0.85)", "Super+Q and the default terminal open Kitty; its translucency is configured read-only in ~/.config/kitty/kitty.conf. GNOME Terminal remains installed as the opaque fallback."))
+    } else if !term_path.is_empty() {
+        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "GNOME Terminal (Kitty not installed)", "Kitty is not installed on this machine; the actual GNOME Terminal profile is managed on the Terminal page."))
     } else {
-        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "GNOME Terminal", "Kitty is not installed on this machine; the actual GNOME Terminal profile is managed on the Terminal page."))
+        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "Unavailable — no terminal found", "Neither Kitty nor GNOME Terminal was found in PATH."))
     }
     if st.repo_revision.is_empty() {
         line_push(mut text, metric_line("overview.revision", "Configuration revision", "unknown", "Install metadata does not record a rice repository revision. Shown as unknown rather than guessed."))
@@ -211,8 +214,8 @@ fn overview_model(st: State) -> str needs { Host } {
     }
     line_push(mut text, component_line("overview.media", "Media dashboard & visualiser", media_val, "MPRIS players are observed read-only; CAVA runs only while the overlay is open and is never started by this app.", if st.ext_schema.is_empty() { "unavailable".clone() } else if cava_path.is_empty() { "warn".clone() } else { "ok".clone() }, "nav:Media"))
     let ff = which("fastfetch") ?? ""
-    let term_val = if term_path.is_empty() { "GNOME Terminal missing".clone() } else if ff.is_empty() { "GNOME Terminal present · Fastfetch missing".clone() } else { "GNOME Terminal present · Fastfetch present".clone() }
-    line_push(mut text, component_line("overview.terminal_status", "Terminal & branding", term_val, "Active profile settings are managed on the Terminal page; shell and prompt files are reported read-only.", if term_path.is_empty() { "error".clone() } else { "ok".clone() }, "nav:Terminal"))
+    let term_val = if kitty_path.is_empty() && term_path.is_empty() { "No terminal found".clone() } else if kitty_path.is_empty() { if ff.is_empty() { "GNOME Terminal fallback · Fastfetch missing".clone() } else { "GNOME Terminal fallback · Fastfetch present".clone() } } else if ff.is_empty() { "Kitty primary · GNOME Terminal fallback · Fastfetch missing".clone() } else { "Kitty primary · GNOME Terminal fallback · Fastfetch present".clone() }
+    line_push(mut text, component_line("overview.terminal_status", "Terminal & branding", term_val, "Primary Kitty and its translucent config are reported read-only; the GNOME Terminal fallback profile is managed on the Terminal page. Shell and prompt files are read-only.", if kitty_path.is_empty() && term_path.is_empty() { "error".clone() } else { "ok".clone() }, "nav:Terminal"))
     let all_sh = list_shortcuts(st.ext_schema, st.tp)
     let views = shortcut_views(st.ext_schema, st.tp)
     let cols = collisions(views)
@@ -870,9 +873,10 @@ pub fn obs_action(handle: u64, action: [u8], arg: [u8], mut out: [u8]) -> i32 ne
     let sarg = std.text.from_utf8_lossy(arg)
     let text = std.hot.try_with_box_mut<State, str>(handle, |mut st| -> str {
         if act == "terminal.open_test" {
-            if which("gnome-terminal") is .None { return "error\tGNOME Terminal is not installed".clone() }
+            let primary = if which("kitty") is .Some(_) { "Kitty" } else if which("gnome-terminal") is .Some(_) { "GNOME Terminal" } else { "" }
+            if primary.is_empty() { return "error\tNeither Kitty nor GNOME Terminal is installed".clone() }
             let ok = open_terminal()
-            return action_text(ok, if ok { "Opened a new GNOME Terminal window".clone() } else { "Could not launch GNOME Terminal".clone() })
+            return action_text(ok, if ok { "Opened a new ${primary} window".clone() } else { "Could not launch ${primary}".clone() })
         }
         if act == "terminal.image_preview" || act == "terminal.debian_logo" {
             let logo = debian_logo()

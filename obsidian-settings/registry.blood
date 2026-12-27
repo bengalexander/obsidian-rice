@@ -154,16 +154,16 @@ pub fn all_settings(ext_schema: str, tp: str) -> Vec<SettingDesc> needs { Host }
     v.push(readout_desc("media.rendering", "Media", "Other rendering options",
         "Bar spacing/width/radius, bar colour, smoothing/sensitivity, input source, artwork size, overlay geometry and control visibility are fixed in the deployed extension/CAVA template. Only enabled, bars and frame rate are configurable; no alternate keys are invented.", "bar colour spacing smoothing sensitivity artwork overlay"))
 
-    // ---- Terminal (actual primary: GNOME Terminal) ----------------------
-    v.push(term_desc("terminal.font", "font", "Terminal font",
-        "Font for the GNOME Terminal Obsidian profile (default JetBrains Mono 11). Applied to new terminal windows through the profile's font key.",
-        tp, "font", 0, 0, 0, "", "", "font typography terminal"))
-    v.push(term_desc("terminal.foreground", "color", "Foreground colour",
-        "Text colour for the GNOME Terminal Obsidian profile. Has effect only when Use theme colours is off.",
-        tp, "foreground-color", 0, 0, 0, "", "", "colour foreground text terminal"))
-    v.push(term_desc("terminal.background", "color", "Background colour",
-        "Background colour for the GNOME Terminal Obsidian profile. Has effect only when Use theme colours is off.",
-        tp, "background-color", 0, 0, 0, "", "", "colour background terminal"))
+    // ---- Terminal (primary: translucent Kitty; GNOME Terminal fallback) --
+    v.push(term_desc("terminal.font", "font", "Fallback terminal font",
+        "Font for the GNOME Terminal fallback Obsidian profile (default JetBrains Mono 11). Applied to new GNOME Terminal windows through the profile's font key; Kitty uses its own read-only kitty.conf font.",
+        tp, "font", 0, 0, 0, "", "", "font typography terminal fallback"))
+    v.push(term_desc("terminal.foreground", "color", "Fallback foreground colour",
+        "Text colour for the GNOME Terminal fallback Obsidian profile. Has effect only when Use theme colours is off.",
+        tp, "foreground-color", 0, 0, 0, "", "", "colour foreground text terminal fallback"))
+    v.push(term_desc("terminal.background", "color", "Fallback background colour",
+        "Background colour for the GNOME Terminal fallback Obsidian profile. Has effect only when Use theme colours is off.",
+        tp, "background-color", 0, 0, 0, "", "", "colour background terminal fallback"))
     v.push(term_desc("terminal.use_theme_colors", "bool", "Use theme colours",
         "When on, GNOME Terminal ignores the custom foreground/background colours and follows the GTK theme palette.",
         tp, "use-theme-colors", 0, 0, 0, "", "", "theme colours terminal"))
@@ -177,18 +177,18 @@ pub fn all_settings(ext_schema: str, tp: str) -> Vec<SettingDesc> needs { Host }
         "Cursor blink mode for the GNOME Terminal Obsidian profile.",
         tp, "cursor-blink-mode", 0, 0, 0, "system,on,off", "", "cursor blink terminal"))
     v.push(readout_desc("terminal.primary", "Terminal", "Primary terminal",
-        "The running rice uses GNOME Terminal with Zsh, Starship and the coloured Debian Fastfetch banner. Kitty was removed from this machine; the original Kitty config remains an optional fallback asset in the repository.",
-        "terminal gnome terminal kitty zsh starship fastfetch"))
-    v.push(readout_desc("terminal.kitty", "Terminal", "Kitty compatibility",
-        "The deployed desktop has no Kitty installation; Super+Q launches GNOME Terminal. This app manages the actual GNOME Terminal profile instead of pretending to edit Kitty, and Kitty YAML/comment editing is unavailable.", "kitty fallback terminal"))
+        "Kitty is the primary terminal for Super+Q and the default terminal, configured with translucency (background_opacity 0.85), the Obsidian palette, Zsh, Starship and the coloured Debian Fastfetch banner. GNOME Terminal stays installed as an opaque fallback. Kitty's config is reported read-only here.",
+        "terminal kitty translucent transparent opacity gnome terminal zsh starship fastfetch"))
+    v.push(readout_desc("terminal.kitty", "Terminal", "Kitty translucency & config",
+        "Kitty is configured in ~/.config/kitty/kitty.conf with background_opacity 0.85 (adjustable there or with kitty --override background_opacity=...), padding and the Obsidian palette. This app reports the installed state read-only and does not rewrite Kitty config or comments; the GNOME Terminal fallback profile below remains editable.", "kitty translucent transparency opacity fallback terminal"))
     v.push(readout_desc("terminal.shell", "Terminal", "Shell & prompt",
         "Zsh, Starship and Fastfetch configuration are managed as repository assets installed into the user's config. They are reported read-only here; this app does not rewrite .zshrc or startup files wholesale, and changing the login shell is out of scope.", "zsh starship fastfetch prompt shell"))
-    v.push(readout_desc("terminal.profile", "Terminal", "GNOME Terminal profile",
-        "Active default GNOME Terminal profile id used by the Obsidian profile settings.", "terminal profile default id"))
-    v.push(readout_desc("terminal.branding", "Terminal", "Debian branding",
-        "The Debian ASCII/logo preview in this page is captured read-only from the installed Fastfetch with a bounded fixed invocation; it does not execute user-provided commands or include personal fields in diagnostics.", "debian logo ascii fastfetch branding"))
-    v.push(action_desc("terminal.open_test", "Terminal", "Open test terminal",
-        "Launch a new GNOME Terminal window using the active Obsidian profile without closing or disrupting existing terminal windows.", "terminal launch test open"))
+    v.push(readout_desc("terminal.profile", "Terminal", "GNOME Terminal fallback profile",
+        "Active default GNOME Terminal profile id used by the fallback profile settings.", "terminal profile default id fallback"))
+    v.push(readout_desc("terminal.branding", "Terminal", "Debian Fastfetch banner",
+        "The Debian logo and system-summary preview in this page is captured read-only from the installed Fastfetch with a bounded fixed invocation; it never invokes a shell, runs user-provided commands, or includes username/hostname fields.", "debian logo ascii fastfetch banner branding"))
+    v.push(action_desc("terminal.open_test", "Terminal", "Open terminal",
+        "Launch a new window in the primary terminal (Kitty when installed, otherwise GNOME Terminal) without closing or disrupting existing terminal windows.", "terminal launch test open kitty"))
 
     // ---- Workspaces ----------------------------------------------------
     v.push(desc("workspaces.count", "Workspaces", "int", "Number of fixed workspaces",
@@ -356,9 +356,12 @@ pub fn readout_value(id: str, ext_schema: str, tp: str) -> str needs { Host } {
     }
     if id == "media.preferred_player" { return "Spotify preferred for Super+S; overlay cycles all MPRIS sources" }
     if id == "media.rendering" { return "Unavailable — only enabled, bars and framerate are configurable" }
-    if id == "terminal.primary" { return "GNOME Terminal — Zsh + Starship + Fastfetch Debian banner" }
+    if id == "terminal.primary" {
+        if !which("kitty").is_none() { return "Kitty — translucent (background_opacity 0.85, config read-only) · Zsh + Starship + Fastfetch Debian banner" }
+        return "GNOME Terminal fallback — Zsh + Starship + Fastfetch Debian banner"
+    }
     if id == "terminal.kitty" {
-        if !which("kitty").is_none() { return "Kitty installed (optional); profile editing still manages GNOME Terminal" }
+        if !which("kitty").is_none() { return "Kitty installed — translucent background_opacity 0.85 in ~/.config/kitty/kitty.conf (config read-only)" }
         return "Kitty not installed — GNOME Terminal is primary"
     }
     if id == "terminal.shell" {
@@ -368,11 +371,11 @@ pub fn readout_value(id: str, ext_schema: str, tp: str) -> str needs { Host } {
     }
     if id == "terminal.profile" {
         if tp.is_empty() { return "Unavailable — no default GNOME Terminal profile discovered" }
-        return "Default profile id: ${terminal_profile_id()}"
+        return "Fallback default profile id: ${terminal_profile_id()}"
     }
     if id == "terminal.branding" {
         if which("fastfetch").is_none() { return "Fastfetch not installed — Debian logo preview may be unavailable" }
-        return "Fastfetch installed — bounded read-only Debian logo preview"
+        return "Fastfetch installed — bounded read-only Debian logo + system-summary preview"
     }
     if id == "workspaces.mode" {
         let d = gs_get_or(MUTTER_SCHEMA, "dynamic-workspaces", "")

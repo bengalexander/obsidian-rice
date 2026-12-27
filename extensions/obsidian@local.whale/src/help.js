@@ -24,11 +24,11 @@ const SECTIONS = [
     {
         title: 'APPS & MEDIA',
         rows: [
-            ['Super + Q', 'New GNOME Terminal window'],
+            ['Super + Q', 'New Kitty window'],
             ['Super + E', 'New Files window'],
             ['Super + S', 'Open / focus Spotify'],
             ['Super + M', 'Media dashboard'],
-            ['Copilot key', 'GNOME Terminal + opencode'],
+            ['Copilot key', 'Kitty + opencode'],
         ],
     },
     {
