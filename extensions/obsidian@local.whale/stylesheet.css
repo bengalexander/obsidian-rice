@@ -96,6 +96,10 @@
   color: #f5f5f5;
 }
 
+.obsidian-island-marquee {
+  padding: 0;
+}
+
 .obsidian-island-art {
   background-color: #242424;
   border: 1px solid #383838;

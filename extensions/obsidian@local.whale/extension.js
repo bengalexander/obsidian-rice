@@ -138,7 +138,7 @@ export default class ObsidianExtension extends Extension {
         // ---- Dynamic Island around the centre clock -----------------------
         if (this._panel) {
             try {
-                this._island = new DynamicIsland(() => this._media?.getNowPlaying?.() ?? null);
+                this._island = new DynamicIsland(() => this._media?.getNowPlaying?.() ?? null, this._settings);
             } catch (e) {
                 console.warn(`Obsidian: dynamic island setup failed: ${e.message}`);
                 this._island = null;

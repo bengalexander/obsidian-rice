@@ -87,8 +87,9 @@ const ISLAND_ART_SIZE = 96;
 
 export class DynamicIsland {
     /** @param {() => (object|null)} mediaProvider returns {title, artist, status} or null */
-    constructor(mediaProvider) {
+    constructor(mediaProvider, settings = null) {
         this._mediaProvider = mediaProvider ?? (() => null);
+        this._settings = settings;
         this._dateMenu = Main.panel.statusArea.dateMenu;
         this._clockBox = this._dateMenu?.get_first_child?.() ?? null;
         if (!this._clockBox)
@@ -105,6 +106,11 @@ export class DynamicIsland {
         this._animStart = 0;
         this._animExpand = false;
         this._eqTimer = 0;
+        this._marqueeTimer = 0;
+        this._marqueeStart = 0;
+        this._marqueeTextW = 0;
+        this._marqueeOverflow = false;
+        this._expanded = false;
         this._artToken = 0;
         this._artUrl = null;
         this._artLoadedFor = null;
@@ -149,19 +155,29 @@ export class DynamicIsland {
             text: todayString(),
             y_align: Clutter.ActorAlign.CENTER,
         });
+        const MEDIA_WIDTH = 168;
+        this._mediaClip = new St.Bin({
+            style_class: 'obsidian-island-marquee',
+            width: MEDIA_WIDTH,
+            clip_to_allocation: true,
+            x_align: Clutter.ActorAlign.START,
+            y_align: Clutter.ActorAlign.CENTER,
+            reactive: false,
+        });
         this._mediaLabel = new St.Label({
             style_class: 'obsidian-island-text obsidian-island-track',
             text: '',
+            x_align: Clutter.ActorAlign.START,
             y_align: Clutter.ActorAlign.CENTER,
         });
         this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this._mediaLabel.clutter_text.single_line_mode = true;
-        this._mediaLabel.set_width(168);
+        this._mediaClip.set_child(this._mediaLabel);
         this._expandedEq = new EqBars(28, 15, 6);
         this._expandedEq.visible = false;
 
         this._expandedBox.add_child(this._dateLabel);
-        this._expandedBox.add_child(this._mediaLabel);
+        this._expandedBox.add_child(this._mediaClip);
         this._expandedBox.add_child(this._expandedEq);
         this._expandedBin.set_child(this._expandedBox);
         this._clockBox.add_child(this._expandedBin);
@@ -227,6 +243,7 @@ export class DynamicIsland {
         if (this._media) {
             const artist = this._media.artist ? ` — ${this._media.artist}` : '';
             this._mediaLabel.text = `${this._media.title || 'Unknown title'}${artist}`;
+            this._updateMarquee();
             // Auto-expand briefly when playback starts or the track changes.
             if (sig !== this._mediaSignature && playing) {
                 this._autoExpanded = true;
@@ -242,10 +259,14 @@ export class DynamicIsland {
                     return GLib.SOURCE_REMOVE;
                 });
             }
-        } else if (this._autoTimer) {
-            GLib.source_remove(this._autoTimer);
-            this._autoTimer = 0;
+        } else {
+            if (this._autoTimer) {
+                GLib.source_remove(this._autoTimer);
+                this._autoTimer = 0;
+            }
             this._autoExpanded = false;
+            this._mediaLabel.text = '';
+            this._updateMarquee();
         }
         this._mediaSignature = sig;
         this._refreshExpanded();
@@ -263,14 +284,90 @@ export class DynamicIsland {
 
         this._dateLabel.visible = !showMedia;
         this._clockArt.visible = showMedia;
-        this._mediaLabel.visible = showMedia;
+        this._mediaClip.visible = showMedia;
         this._expandedEq.visible = showMedia;
 
         if (!showMedia) {
             if (expand)
                 this._dateLabel.text = todayString();
         }
+        this._expanded = expand;
         this._setExpanded(expand);
+        this._syncMarquee();
+    }
+
+    // ------------------------------------------------------- marquee text
+    _animationsEnabled() {
+        const own = !this._settings || this._settings.get_boolean('animation-enabled');
+        return own && St.Settings.get().enable_animations;
+    }
+
+    _updateMarquee() {
+        if (!this._mediaLabel || !this._mediaClip)
+            return;
+        const viewport = 168;
+        const text = this._mediaLabel.text || '';
+        this._mediaLabel.translation_x = 0;
+        this._mediaLabel.set_width(-1);
+        const [, natural] = this._mediaLabel.get_preferred_width(-1);
+        const textW = Math.max(0, Math.ceil(natural));
+        this._marqueeTextW = textW;
+        const overflow = !!text && textW > viewport;
+        this._marqueeOverflow = overflow;
+
+        if (overflow && this._animationsEnabled()) {
+            this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+            this._mediaLabel.set_width(textW);
+        } else {
+            this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            this._mediaLabel.set_width(viewport);
+        }
+        this._syncMarquee();
+    }
+
+    _syncMarquee() {
+        if (!this._mediaLabel || !this._mediaClip)
+            return;
+        const animate = this._animationsEnabled();
+        if (this._marqueeOverflow && !animate) {
+            this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            this._mediaLabel.set_width(168);
+        } else if (this._marqueeOverflow && animate) {
+            this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+            this._mediaLabel.set_width(this._marqueeTextW);
+        }
+        const needed = !this._destroyed && this._expanded && !!this._media &&
+            this._marqueeOverflow && animate;
+        if (needed && !this._marqueeTimer) {
+            this._marqueeStart = GLib.get_monotonic_time();
+            this._marqueeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 33, () => {
+                if (this._destroyed || !this._media || !this._marqueeOverflow ||
+                    !this._expanded || !this._animationsEnabled()) {
+                    this._marqueeTimer = 0;
+                    this._resetMarquee();
+                    return GLib.SOURCE_REMOVE;
+                }
+                const elapsed = (GLib.get_monotonic_time() - this._marqueeStart) / 1e6;
+                const speed = 34; // px/sec
+                const gap = 46;   // blank gap before the next pass
+                const cycle = Math.max(1, this._marqueeTextW + gap);
+                const travelled = Math.max(0, elapsed - 0.8) * speed; // brief initial hold
+                const offset = travelled % cycle;
+                this._mediaLabel.translation_x = -Math.round(offset);
+                return GLib.SOURCE_CONTINUE;
+            });
+        } else if (!needed && this._marqueeTimer) {
+            GLib.source_remove(this._marqueeTimer);
+            this._marqueeTimer = 0;
+            this._resetMarquee();
+        } else if (!needed) {
+            this._resetMarquee();
+        }
+    }
+
+    _resetMarquee() {
+        if (this._mediaLabel)
+            this._mediaLabel.translation_x = 0;
     }
 
     _setExpanded(expand) {
@@ -495,6 +592,10 @@ export class DynamicIsland {
             GLib.source_remove(this._eqTimer);
             this._eqTimer = 0;
         }
+        if (this._marqueeTimer) {
+            GLib.source_remove(this._marqueeTimer);
+            this._marqueeTimer = 0;
+        }
         for (const [obj, id] of this._signalIds) {
             try {
                 obj.disconnect(id);
@@ -514,6 +615,8 @@ export class DynamicIsland {
         this._clockArtFallback = null;
         this._expandedBin = null;
         this._expandedBox = null;
+        this._mediaClip = null;
+        this._mediaLabel = null;
         this._clockBox = null;
         this._dateMenu = null;
     }
