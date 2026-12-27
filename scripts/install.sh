@@ -40,6 +40,17 @@ cp -f "$REPO/cava/config" "$HERE/.config/obsidian-rice/cava.conf"
 printf 'kitty.desktop\n' > "$HERE/.config/xdg-terminals.list"
 printf 'kitty.desktop\n' > "$HERE/.config/gnome-xdg-terminals.list"
 
+# Boot volume helper: set default PipeWire sink to 75% unmuted at login.
+install -m 0755 "$REPO/scripts/boot-volume.sh" "$HERE/.local/bin/obsidian-boot-volume.sh"
+mkdir -p "$HERE/.config/systemd/user"
+sed "s|@HOME@|$HERE|g" "$REPO/systemd/obsidian-boot-volume.service.in" \
+  > "$HERE/.config/systemd/user/obsidian-boot-volume.service"
+chmod 0644 "$HERE/.config/systemd/user/obsidian-boot-volume.service"
+if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  systemctl --user enable obsidian-boot-volume.service >/dev/null 2>&1 || true
+fi
+
 # Sticky Notes autostart: launch only when an open note exists, and never the
 # all-notes list. The launcher checks note JSON before touching Flatpak.
 mkdir -p "$HERE/.local/bin" "$HERE/.config/autostart"

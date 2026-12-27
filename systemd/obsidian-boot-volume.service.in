@@ -1,0 +1,12 @@
+[Unit]
+Description=Set default audio volume to 75% at login
+After=pipewire.service wireplumber.service
+Wants=wireplumber.service
+
+[Service]
+Type=oneshot
+ExecStart=@HOME@/.local/bin/obsidian-boot-volume.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target
