@@ -24,5 +24,6 @@ gsettings set "$P" palette "['#1a1a1a', '#c96a6a', '#8fae7f', '#c9b37a', '#7f9bb
 gsettings set "$P" use-custom-command true
 gsettings set "$P" custom-command '/usr/bin/zsh'
 gsettings set "$P" login-shell false
+gsettings set "$P" audible-bell false
 
 echo "GNOME Terminal profile ($PROFILE_ID) configured: JetBrains Mono 11, Obsidian colours, launches Zsh."
