@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Obsidian — bind F9 to open Obsidian Settings (user-local native app).
+# Obsidian — bind F9 to open GNOME Settings.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CMD="${HOME:-/home/ben}/.local/bin/obsidian-settings"
+CMD="/usr/bin/gnome-control-center"
 
 python3 - "$CMD" <<'PY2'
 import sys
@@ -17,7 +17,7 @@ media = Gio.Settings(schema_id='org.gnome.settings-daemon.plugins.media-keys')
 paths = list(media.get_strv('custom-keybindings'))
 kb = Gio.Settings.new_with_path(
     'org.gnome.settings-daemon.plugins.media-keys.custom-keybinding', path)
-kb.set_string('name', 'Obsidian Settings')
+kb.set_string('name', 'Settings')
 kb.set_string('command', command)
 kb.set_string('binding', '<F9>')
 if path not in paths:

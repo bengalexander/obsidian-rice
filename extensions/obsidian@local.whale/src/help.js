@@ -38,7 +38,7 @@ const SECTIONS = [
             ['Super + V', 'Notifications'],
             ['Super + L', 'Lock screen'],
             ['Print', 'Screenshot / snip'],
-            ['F9', 'Open Obsidian Settings'],
+            ['F9', 'Open Settings'],
             ['Super + H', 'Toggle this help'],
             ['Escape', 'Close overlay / dashboard'],
         ],
