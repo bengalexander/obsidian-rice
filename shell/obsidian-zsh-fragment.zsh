@@ -2,6 +2,8 @@
 # Only runs for interactive shells. Does not affect bash or non-interactive use.
 
 if [[ -o interactive ]]; then
+  # Silence terminal bell / backspace pop feedback from zsh.
+  setopt NO_BEEP 2>/dev/null || true
   # opencode is installed under ~/.opencode/bin; make it available in all terminals.
   export PATH="$HOME/.opencode/bin:$PATH"
   export STARSHIP_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/starship.toml"

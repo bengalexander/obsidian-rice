@@ -108,9 +108,13 @@
 }
 
 .obsidian-eq {
-  width: 14px;
-  height: 14px;
   color: #eeeeee;
+}
+
+.obsidian-island-clock-art {
+  margin-left: 3px;
+  background-size: cover;
+  background-position: center;
 }
 
 #panel .panel-button.obsidian-clock-island {

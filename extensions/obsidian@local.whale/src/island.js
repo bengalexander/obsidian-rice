@@ -4,17 +4,21 @@
 // opens the native calendar / notification popover):
 //   - compact:  [ 17:42 ]
 //   - hover:    [ 17:42   Friday, 25 December ]        (or now-playing row)
-//   - media:    [ ▂▄▆  17:42  ♪  Track — Artist ]      live equaliser, auto
-//               expands for a few seconds on track change, stays while hovered.
+//   - media:    [ ♪  17:42  Track — Artist  ▂▄▆▆▄▂ ]  cover art on the left,
+//               6-bar live equaliser on the right, auto-expands on track
+//               change and stays while playing or hovered.
 //
 // Width changes are animated in small steps (180 ms, ease-out) by resizing a
 // clipped St.Bin inside the native clock box; the shell panel re-centres the
 // island automatically.
 
 import Clutter from 'gi://Clutter';
+import GdkPixbuf from 'gi://GdkPixbuf';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
+import Soup from 'gi://Soup';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -30,14 +34,15 @@ function todayString() {
 
 const EqBars = GObject.registerClass(
 class ObsidianEqBars extends St.DrawingArea {
-    _init(size) {
+    _init(width, height, count = 3) {
         super._init({
             style_class: 'obsidian-eq',
-            width: size,
-            height: size,
+            width,
+            height,
             reactive: false,
             y_align: Clutter.ActorAlign.CENTER,
         });
+        this._count = count;
         this._active = false;
         this._phase = 0;
         this.connect('repaint', area => this._draw(area));
@@ -58,9 +63,11 @@ class ObsidianEqBars extends St.DrawingArea {
     _draw(area) {
         const cr = area.get_context();
         const [w, h] = area.get_surface_size();
-        const count = 3;
-        const gap = Math.max(2, Math.floor(w / 7));
+        const count = Math.max(1, this._count);
+        const gap = count > 3 ? 2 : Math.max(2, Math.floor(w / 7));
         const barW = Math.max(2, Math.floor((w - gap * (count - 1)) / count));
+        const total = barW * count + gap * (count - 1);
+        const offset = Math.max(0, Math.floor((w - total) / 2));
         cr.setSourceRGBA(0.93, 0.93, 0.93, 0.95);
         for (let i = 0; i < count; i++) {
             let level;
@@ -69,12 +76,14 @@ class ObsidianEqBars extends St.DrawingArea {
             else
                 level = 0.28;
             const bh = Math.max(3, Math.round(h * level));
-            cr.rectangle(i * (barW + gap), h - bh, barW, bh);
+            cr.rectangle(offset + i * (barW + gap), h - bh, barW, bh);
         }
         cr.fill();
         cr.$dispose();
     }
 });
+
+const ISLAND_ART_SIZE = 96;
 
 export class DynamicIsland {
     /** @param {() => (object|null)} mediaProvider returns {title, artist, status} or null */
@@ -96,13 +105,31 @@ export class DynamicIsland {
         this._animStart = 0;
         this._animExpand = false;
         this._eqTimer = 0;
+        this._artToken = 0;
+        this._artUrl = null;
+        this._artLoadedFor = null;
+        this._soup = null;
         this._signalIds = [];
         this._destroyed = false;
 
-        // Collapsed live-activity miniature equaliser (left of the clock).
-        this._badgeEq = new EqBars(13);
-        this._badgeEq.visible = false;
-        this._clockBox.insert_child_at_index(this._badgeEq, 0);
+        // Cover art occupies the left side of the dynamic island (left of the
+        // clock) whenever a media player is present. No left equaliser.
+        this._clockArt = new St.Bin({
+            style_class: 'obsidian-island-art obsidian-island-clock-art',
+            width: 22,
+            height: 22,
+            y_align: Clutter.ActorAlign.CENTER,
+            clip_to_allocation: true,
+            visible: false,
+        });
+        this._clockArtFallback = new St.Icon({
+            icon_name: 'audio-x-generic-symbolic',
+            style_class: 'obsidian-island-art-icon',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._clockArt.set_child(this._clockArtFallback);
+        this._clockBox.insert_child_at_index(this._clockArt, 0);
 
         // Expandable section appended after the clock label.
         this._expandedBin = new St.Bin({
@@ -122,18 +149,6 @@ export class DynamicIsland {
             text: todayString(),
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._mediaArt = new St.Bin({
-            style_class: 'obsidian-island-art',
-            width: 22,
-            height: 22,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        this._mediaArt.set_child(new St.Icon({
-            icon_name: 'audio-x-generic-symbolic',
-            style_class: 'obsidian-island-art-icon',
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
-        }));
         this._mediaLabel = new St.Label({
             style_class: 'obsidian-island-text obsidian-island-track',
             text: '',
@@ -142,11 +157,10 @@ export class DynamicIsland {
         this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this._mediaLabel.clutter_text.single_line_mode = true;
         this._mediaLabel.set_width(168);
-        this._expandedEq = new EqBars(15);
+        this._expandedEq = new EqBars(28, 15, 6);
         this._expandedEq.visible = false;
 
         this._expandedBox.add_child(this._dateLabel);
-        this._expandedBox.add_child(this._mediaArt);
         this._expandedBox.add_child(this._mediaLabel);
         this._expandedBox.add_child(this._expandedEq);
         this._expandedBin.set_child(this._expandedBox);
@@ -201,14 +215,13 @@ export class DynamicIsland {
         this._media = media && media.title !== undefined ? media : null;
 
         const sig = this._media
-            ? `${this._media.title}|${this._media.artist}|${this._media.status}`
+            ? `${this._media.title}|${this._media.artist}|${this._media.status}|${this._media.artUrl ?? ''}`
             : '';
         const status = this._media?.status ?? '';
         const playing = status === 'Playing';
 
-        this._badgeEq.setActive(playing);
-        this._badgeEq.visible = !!this._media;
         this._expandedEq.setActive(playing);
+        this._updateArt(this._media);
         this._ensureEqTimer();
 
         if (this._media) {
@@ -249,7 +262,7 @@ export class DynamicIsland {
         const expand = this._hovering || this._autoExpanded || playing;
 
         this._dateLabel.visible = !showMedia;
-        this._mediaArt.visible = showMedia;
+        this._clockArt.visible = showMedia;
         this._mediaLabel.visible = showMedia;
         this._expandedEq.visible = showMedia;
 
@@ -306,6 +319,149 @@ export class DynamicIsland {
         tick();
     }
 
+    // ----------------------------------------------------------- cover art
+    _artCacheDir() {
+        const dir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'obsidian-rice']);
+        GLib.mkdir_with_parents(dir, 0o700);
+        return dir;
+    }
+
+    _pruneArtCache(keepPath) {
+        try {
+            const dir = Gio.File.new_for_path(this._artCacheDir());
+            const entries = [];
+            const e = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+            let info;
+            while ((info = e.next_file(null)) !== null) {
+                const name = info.get_name();
+                if (!name.startsWith('art-'))
+                    continue;
+                const p = GLib.build_filenamev([dir.get_path(), name]);
+                if (p !== keepPath)
+                    entries.push(p);
+            }
+            e.close(null);
+            if (entries.length > 7) {
+                entries.sort();
+                for (const p of entries.slice(0, entries.length - 7)) {
+                    try {
+                        Gio.File.new_for_path(p).delete(null);
+                    } catch (_e) {
+                        // ignore
+                    }
+                }
+            }
+        } catch (_e) {
+            // best effort
+        }
+    }
+
+    _updateArt(media) {
+        const url = media?.artUrl || '';
+        if (url === this._artUrl)
+            return;
+        this._artUrl = url;
+        const token = ++this._artToken;
+        const clear = () => {
+            if (token !== this._artToken || this._destroyed)
+                return;
+            try {
+                this._clockArt.set_style('');
+            } catch (_e) {
+                // ignore
+            }
+            this._clockArtFallback.show();
+        };
+        if (!url) {
+            clear();
+            return;
+        }
+        const hash = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, url, -1)
+            .substring(0, 16);
+        const cachePath = GLib.build_filenamev([this._artCacheDir(), `art-${hash}.png`]);
+        const applyPath = (path) => {
+            if (token !== this._artToken || this._destroyed)
+                return;
+            try {
+                this._clockArtFallback.hide();
+                this._clockArt.set_style(
+                    `background-image: url("file://${path}"); background-size: cover; background-position: center;`);
+                this._pruneArtCache(path);
+            } catch (_e) {
+                clear();
+            }
+        };
+        if (GLib.file_test(cachePath, GLib.FileTest.IS_REGULAR)) {
+            applyPath(cachePath);
+            return;
+        }
+        if (url.startsWith('file://')) {
+            try {
+                const path = Gio.File.new_for_uri(url).get_path();
+                if (!path || !GLib.file_test(path, GLib.FileTest.IS_REGULAR)) {
+                    clear();
+                    return;
+                }
+                const pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, ISLAND_ART_SIZE, ISLAND_ART_SIZE, true);
+                if (!pixbuf) {
+                    clear();
+                    return;
+                }
+                pixbuf.savev(cachePath, 'png', [], []);
+                applyPath(cachePath);
+            } catch (_e) {
+                clear();
+            }
+            return;
+        }
+        if (url.startsWith('https://')) {
+            try {
+                if (!this._soup) {
+                    this._soup = new Soup.Session({
+                        idle_timeout: 8,
+                        timeout: 8,
+                        user_agent: 'ObsidianGNOME/1.0',
+                    });
+                }
+                const msg = Soup.Message.new('GET', url);
+                if (!msg) {
+                    clear();
+                    return;
+                }
+                this._soup.send_and_read_async(msg, GLib.PRIORITY_LOW, null, (session, res) => {
+                    if (token !== this._artToken || this._destroyed)
+                        return;
+                    try {
+                        const bytes = session.send_and_read_finish(res);
+                        if (msg.get_status() !== Soup.Status.OK) {
+                            clear();
+                            return;
+                        }
+                        if (bytes.get_size() === 0 || bytes.get_size() > 5 * 1024 * 1024) {
+                            clear();
+                            return;
+                        }
+                        const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
+                        const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_at_scale(
+                            stream, ISLAND_ART_SIZE, ISLAND_ART_SIZE, true, null);
+                        if (!pixbuf) {
+                            clear();
+                            return;
+                        }
+                        pixbuf.savev(cachePath, 'png', [], []);
+                        applyPath(cachePath);
+                    } catch (_e) {
+                        clear();
+                    }
+                });
+            } catch (_e) {
+                clear();
+            }
+            return;
+        }
+        clear();
+    }
+
     _ensureEqTimer() {
         const playing = this._media?.status === 'Playing';
         const needed = !this._destroyed && playing && !!this._media;
@@ -316,8 +472,7 @@ export class DynamicIsland {
                     return GLib.SOURCE_REMOVE;
                 }
                 const phase = (GLib.get_monotonic_time() / 1000 / 230) % (2 * Math.PI * 10);
-                this._badgeEq.setPhase(phase);
-                this._expandedEq.setPhase(phase + 0.6);
+                this._expandedEq.setPhase(phase);
                 return GLib.SOURCE_CONTINUE;
             });
         } else if (!needed && this._eqTimer) {
@@ -348,14 +503,15 @@ export class DynamicIsland {
             }
         }
         this._signalIds = [];
-        for (const actor of [this._badgeEq, this._expandedBin]) {
+        for (const actor of [this._clockArt, this._expandedBin]) {
             try {
                 actor?.destroy();
             } catch (_e) {
                 // already gone
             }
         }
-        this._badgeEq = null;
+        this._clockArt = null;
+        this._clockArtFallback = null;
         this._expandedBin = null;
         this._expandedBox = null;
         this._clockBox = null;

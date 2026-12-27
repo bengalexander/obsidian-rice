@@ -32,6 +32,7 @@ gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrains Mono 11
 gsettings set org.gnome.desktop.interface clock-format '12h'
 # No hot corner: avoid the overview / app grid opening at login or on pointer bumps
 gsettings set org.gnome.desktop.interface enable-hot-corners false
+gsettings set org.gnome.desktop.wm.preferences audible-bell false
 gsettings set org.gnome.desktop.interface clock-show-date false
 gsettings set org.gnome.desktop.interface clock-show-seconds false
 gsettings set org.gnome.desktop.interface clock-show-weekday false
