@@ -76,6 +76,7 @@ bash "$REPO/gnome/keybindings.sh"
 bash "$REPO/gnome/appearance-settings.sh"
 bash "$REPO/gnome/terminal-profile.sh" || true
 bash "$REPO/gnome/copilot-key.sh"
+bash "$REPO/gnome/f9-settings.sh"
 
 # --- 4. Shell extension ------------------------------------------------------
 mkdir -p "$(dirname "$EXT_DEST")"
