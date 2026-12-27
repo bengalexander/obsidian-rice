@@ -40,6 +40,14 @@ cp -f "$REPO/cava/config" "$HERE/.config/obsidian-rice/cava.conf"
 printf 'kitty.desktop\n' > "$HERE/.config/xdg-terminals.list"
 printf 'kitty.desktop\n' > "$HERE/.config/gnome-xdg-terminals.list"
 
+# Sticky Notes autostart: launch only when an open note exists, and never the
+# all-notes list. The launcher checks note JSON before touching Flatpak.
+mkdir -p "$HERE/.local/bin" "$HERE/.config/autostart"
+install -m 0755 "$REPO/sticky-notes/sticky-notes-autostart" "$HERE/.local/bin/sticky-notes-autostart"
+sed "s|/home/ben/.local/bin/sticky-notes-autostart|$HERE/.local/bin/sticky-notes-autostart|g" \
+  "$REPO/sticky-notes/com.vixalien.sticky.desktop" > "$HERE/.config/autostart/com.vixalien.sticky.desktop"
+chmod 0644 "$HERE/.config/autostart/com.vixalien.sticky.desktop"
+
 # Managed Zsh include block (only once; does not alter the login shell).
 ZSH_BLOCK_START="# >>> obsidian-rice >>>"
 ZSH_BLOCK_END="# <<< obsidian-rice <<<"

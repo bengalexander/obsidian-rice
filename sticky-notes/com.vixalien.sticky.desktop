@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sticky Notes
+Comment=Pin notes to your desktop
+Exec=/home/ben/.local/bin/sticky-notes-autostart
+Icon=com.vixalien.sticky
+Terminal=false
+Categories=GNOME;GTK;Utility;
+StartupNotify=true
+Hidden=false
+X-GNOME-Autostart-enabled=true

@@ -163,7 +163,7 @@ fn overview_model(st: State) -> str needs { Host } {
     let kitty_path = which("kitty") ?? ""
     let term_path = which("gnome-terminal") ?? ""
     if !kitty_path.is_empty() {
-        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "Kitty — translucent (background_opacity 0.85)", "Super+Q and the default terminal open Kitty; its translucency is configured read-only in ~/.config/kitty/kitty.conf. GNOME Terminal remains installed as the opaque fallback."))
+        line_push(mut text, metric_line("overview.terminal", "Primary terminal", "Kitty — translucent (background_opacity 0.75)", "Super+Q and the default terminal open Kitty; its translucency is configured read-only in ~/.config/kitty/kitty.conf. GNOME Terminal remains installed as the opaque fallback."))
     } else if !term_path.is_empty() {
         line_push(mut text, metric_line("overview.terminal", "Primary terminal", "GNOME Terminal (Kitty not installed)", "Kitty is not installed on this machine; the actual GNOME Terminal profile is managed on the Terminal page."))
     } else {

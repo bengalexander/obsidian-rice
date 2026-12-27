@@ -84,6 +84,7 @@ class ObsidianEqBars extends St.DrawingArea {
 });
 
 const ISLAND_ART_SIZE = 96;
+const MARQUEE_GAP = 20; // px between repeated title/artist copies
 
 export class DynamicIsland {
     /** @param {() => (object|null)} mediaProvider returns {title, artist, status} or null */
@@ -352,7 +353,7 @@ export class DynamicIsland {
         if (!this._mediaLabel || !this._mediaTrail || !this._mediaLabel2)
             return;
         const viewport = 168;
-        const gap = 46;
+        const gap = MARQUEE_GAP;
         if (scrolling) {
             // Two identical copies separated by a gap: wrapping the scroll
             // offset from (textW + gap) back to 0 is visually seamless, so
@@ -390,7 +391,7 @@ export class DynamicIsland {
                 }
                 const elapsed = (GLib.get_monotonic_time() - this._marqueeStart) / 1e6;
                 const speed = 34; // px/sec
-                const gap = 46;   // gap between repeated copies
+                const gap = MARQUEE_GAP; // gap between repeated copies
                 const cycle = Math.max(1, this._marqueeTextW + gap);
                 const offset = Math.floor((elapsed * speed) % cycle);
                 try {

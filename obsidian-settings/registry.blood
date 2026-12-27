@@ -177,10 +177,10 @@ pub fn all_settings(ext_schema: str, tp: str) -> Vec<SettingDesc> needs { Host }
         "Cursor blink mode for the GNOME Terminal Obsidian profile.",
         tp, "cursor-blink-mode", 0, 0, 0, "system,on,off", "", "cursor blink terminal"))
     v.push(readout_desc("terminal.primary", "Terminal", "Primary terminal",
-        "Kitty is the primary terminal for Super+Q and the default terminal, configured with translucency (background_opacity 0.85), the Obsidian palette, Zsh, Starship and the coloured Debian Fastfetch banner. GNOME Terminal stays installed as an opaque fallback. Kitty's config is reported read-only here.",
+        "Kitty is the primary terminal for Super+Q and the default terminal, configured with translucency (background_opacity 0.75), the Obsidian palette, Zsh, Starship and the coloured Debian Fastfetch banner. GNOME Terminal stays installed as an opaque fallback. Kitty's config is reported read-only here.",
         "terminal kitty translucent transparent opacity gnome terminal zsh starship fastfetch"))
     v.push(readout_desc("terminal.kitty", "Terminal", "Kitty translucency & config",
-        "Kitty is configured in ~/.config/kitty/kitty.conf with background_opacity 0.85 (adjustable there or with kitty --override background_opacity=...), padding and the Obsidian palette. This app reports the installed state read-only and does not rewrite Kitty config or comments; the GNOME Terminal fallback profile below remains editable.", "kitty translucent transparency opacity fallback terminal"))
+        "Kitty is configured in ~/.config/kitty/kitty.conf with background_opacity 0.75 (adjustable there or with kitty --override background_opacity=...), padding and the Obsidian palette. This app reports the installed state read-only and does not rewrite Kitty config or comments; the GNOME Terminal fallback profile below remains editable.", "kitty translucent transparency opacity fallback terminal"))
     v.push(readout_desc("terminal.shell", "Terminal", "Shell & prompt",
         "Zsh, Starship and Fastfetch configuration are managed as repository assets installed into the user's config. They are reported read-only here; this app does not rewrite .zshrc or startup files wholesale, and changing the login shell is out of scope.", "zsh starship fastfetch prompt shell"))
     v.push(readout_desc("terminal.profile", "Terminal", "GNOME Terminal fallback profile",
@@ -357,11 +357,11 @@ pub fn readout_value(id: str, ext_schema: str, tp: str) -> str needs { Host } {
     if id == "media.preferred_player" { return "Spotify preferred for Super+S; overlay cycles all MPRIS sources" }
     if id == "media.rendering" { return "Unavailable — only enabled, bars and framerate are configurable" }
     if id == "terminal.primary" {
-        if !which("kitty").is_none() { return "Kitty — translucent (background_opacity 0.85, config read-only) · Zsh + Starship + Fastfetch Debian banner" }
+        if !which("kitty").is_none() { return "Kitty — translucent (background_opacity 0.75, config read-only) · Zsh + Starship + Fastfetch Debian banner" }
         return "GNOME Terminal fallback — Zsh + Starship + Fastfetch Debian banner"
     }
     if id == "terminal.kitty" {
-        if !which("kitty").is_none() { return "Kitty installed — translucent background_opacity 0.85 in ~/.config/kitty/kitty.conf (config read-only)" }
+        if !which("kitty").is_none() { return "Kitty installed — translucent background_opacity 0.75 in ~/.config/kitty/kitty.conf (config read-only)" }
         return "Kitty not installed — GNOME Terminal is primary"
     }
     if id == "terminal.shell" {
