@@ -183,8 +183,19 @@ export class DynamicIsland {
         this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this._mediaLabel.clutter_text.single_line_mode = true;
         this._mediaTrail = new St.Widget({ width: 0 });
+        this._mediaLabel2 = new St.Label({
+            style_class: 'obsidian-island-text obsidian-island-track',
+            text: '',
+            x_expand: false,
+            x_align: Clutter.ActorAlign.START,
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        this._mediaLabel2.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        this._mediaLabel2.clutter_text.single_line_mode = true;
         this._mediaScroller.add_child(this._mediaLabel);
         this._mediaScroller.add_child(this._mediaTrail);
+        this._mediaScroller.add_child(this._mediaLabel2);
         this._mediaClip.set_child(this._mediaScroller);
         this._expandedEq = new EqBars(28, 15, 6);
         this._expandedEq.visible = false;
@@ -255,7 +266,9 @@ export class DynamicIsland {
 
         if (this._media) {
             const artist = this._media.artist ? ` — ${this._media.artist}` : '';
-            this._mediaLabel.text = `${this._media.title || 'Unknown title'}${artist}`;
+            const labelText = `${this._media.title || 'Unknown title'}${artist}`;
+            this._mediaLabel.text = labelText;
+            this._mediaLabel2.text = labelText;
             this._updateMarquee();
             // Auto-expand briefly when playback starts or the track changes.
             if (sig !== this._mediaSignature && playing) {
@@ -279,6 +292,7 @@ export class DynamicIsland {
             }
             this._autoExpanded = false;
             this._mediaLabel.text = '';
+            this._mediaLabel2.text = '';
             this._updateMarquee();
         }
         this._mediaSignature = sig;
@@ -335,19 +349,24 @@ export class DynamicIsland {
     }
 
     _applyMarqueeWidth(scrolling) {
-        if (!this._mediaLabel || !this._mediaTrail)
+        if (!this._mediaLabel || !this._mediaTrail || !this._mediaLabel2)
             return;
         const viewport = 168;
         const gap = 46;
         if (scrolling) {
-            this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-            this._mediaLabel.set_width(this._marqueeTextW);
-            // Viewport-wide blank tail + gap lets the text leave completely
-            // and creates the train-LED blank pause before repeating.
-            this._mediaTrail.set_width(gap + viewport);
+            // Two identical copies separated by a gap: wrapping the scroll
+            // offset from (textW + gap) back to 0 is visually seamless, so
+            // the text scrolls continuously like a looping LED ticker.
+            for (const label of [this._mediaLabel, this._mediaLabel2]) {
+                label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+                label.set_width(this._marqueeTextW);
+            }
+            this._mediaTrail.set_width(gap);
+            this._mediaLabel2.show();
         } else {
             this._mediaLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             this._mediaLabel.set_width(viewport);
+            this._mediaLabel2.hide();
             this._mediaTrail.set_width(0);
             this._resetMarquee();
         }
@@ -371,10 +390,9 @@ export class DynamicIsland {
                 }
                 const elapsed = (GLib.get_monotonic_time() - this._marqueeStart) / 1e6;
                 const speed = 34; // px/sec
-                const gap = 46;   // blank gap before the next pass
+                const gap = 46;   // gap between repeated copies
                 const cycle = Math.max(1, this._marqueeTextW + gap);
-                const travelled = Math.max(0, elapsed - 0.8) * speed; // brief initial hold
-                const offset = Math.floor(travelled % cycle);
+                const offset = Math.floor((elapsed * speed) % cycle);
                 try {
                     const adj = this._mediaClip.get_hadjustment();
                     if (adj)
@@ -654,6 +672,7 @@ export class DynamicIsland {
         this._mediaScroller = null;
         this._mediaTrail = null;
         this._mediaLabel = null;
+        this._mediaLabel2 = null;
         this._clockBox = null;
         this._dateMenu = null;
     }
